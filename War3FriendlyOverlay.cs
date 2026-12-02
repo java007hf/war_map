@@ -10,6 +10,11 @@ class Overlay : Form {
  readonly System.Collections.Generic.List<Tuple<string,float,float,string>> markers = new System.Collections.Generic.List<Tuple<string,float,float,string>>();
  readonly Timer timer = new Timer();
  readonly int[] layout;
+ readonly System.Collections.Generic.HashSet<uint> trackedUnits = new System.Collections.Generic.HashSet<uint>();
+ readonly System.Collections.Generic.HashSet<uint> trackedSignatures = new System.Collections.Generic.HashSet<uint>();
+ int trackedProcess;
+ long trackedSelection;
+ DateTime nextDiscovery;
  public Overlay(int[] layout) {
   this.layout=layout;
   FormBorderStyle=FormBorderStyle.None;
@@ -20,11 +25,42 @@ class Overlay : Form {
   StartPosition=FormStartPosition.Manual;
   Bounds=SystemInformation.VirtualScreen;
   DoubleBuffered=true;
-  timer.Interval=250;
-  timer.Tick+=delegate { RefreshMarkers(false); Invalidate(); };
+  timer.Interval=100;
+  timer.Tick+=delegate {
+   KeepAboveWar3();
+   RefreshMarkers(false);
+   Invalidate();
+  };
   timer.Start();
  }
  protected override bool ShowWithoutActivation { get {return true;} }
+ static readonly IntPtr HwndTopMost = new IntPtr(-1);
+ const uint SwpNoSize = 0x0001;
+ const uint SwpNoMove = 0x0002;
+ const uint SwpNoActivate = 0x0010;
+ [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
+ [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
+
+ void KeepAboveWar3() {
+  if(!IsHandleCreated || !Visible) return;
+  IntPtr foreground=GetForegroundWindow();
+  if(foreground==IntPtr.Zero || foreground==Handle) return;
+
+  uint processId;
+  if(GetWindowThreadProcessId(foreground,out processId)==0) return;
+  try {
+   using(var process=Process.GetProcessById((int)processId)) {
+    if(!process.ProcessName.Equals("War3",StringComparison.OrdinalIgnoreCase)) return;
+   }
+  } catch(ArgumentException) {
+   return;
+  } catch(InvalidOperationException) {
+   return;
+  }
+
+  SetWindowPos(Handle,HwndTopMost,0,0,0,0,SwpNoSize|SwpNoMove|SwpNoActivate);
+ }
  protected override CreateParams CreateParams {
   get { var p=base.CreateParams; p.ExStyle|=0x08000000|0x20|0x80; return p; }
  }
@@ -60,7 +96,7 @@ class Overlay : Form {
    IntPtr handle=OpenProcess(0x410,false,game.Id);
    if(handle==IntPtr.Zero){if(check)throw new System.ComponentModel.Win32Exception();continue;}
    h=handle;
-   try { Scan(game); }
+   try { Scan(game, check); }
    catch { if(check)throw; markers.Clear(); }
    finally { CloseHandle(handle); }
    break;
@@ -92,6 +128,8 @@ class Overlay : Form {
   float x = BitConverter.ToSingle(position, 0), y = BitConverter.ToSingle(position, 4);
   if (float.IsNaN(x) || float.IsNaN(y) || float.IsInfinity(x) || float.IsInfinity(y)) return false;
   markers.Add(Tuple.Create(System.Text.Encoding.ASCII.GetString(code),x,y,relation));
+  trackedUnits.Add(unit);
+  if(recordObjects) objectReport.Add(String.Format("{0} address=0x{1:X8} owner={2} local={3}",markers[markers.Count-1].Item1,unit,owner,localSlot));
   return true;
  }
  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
@@ -104,58 +142,136 @@ class Overlay : Form {
   return b;
  }
  static uint U(long a) {return BitConverter.ToUInt32(Read(a,4),0);}
- void Scan(Process game) {
+ [StructLayout(LayoutKind.Sequential)]
+ struct MemoryRegion {
+  public uint Base, AllocationBase, AllocationProtect, Size, State, Protect, Type;
+ }
+ [DllImport("kernel32.dll")]
+ static extern UIntPtr VirtualQueryEx(IntPtr process,IntPtr address,out MemoryRegion region,UIntPtr length);
+
+ void CheckPrivateRegions(System.Collections.Generic.HashSet<uint> signatures,
+                          System.Collections.Generic.HashSet<uint> seen,uint player) {
+  int initial=markers.Count;
+  var buffer=new byte[65536];
+  var regionSize=(UIntPtr)Marshal.SizeOf(typeof(MemoryRegion));
+  for(long address=0x10000;address<int.MaxValue;){
+   MemoryRegion region;
+   if(VirtualQueryEx(h,new IntPtr(address),out region,regionSize)==UIntPtr.Zero) break;
+   long end=(long)region.Base+region.Size;
+   if(end<=address) break;
+   address=end;
+   if(region.State!=0x1000 || region.Type!=0x20000 || (region.Protect&0x100)!=0) continue;
+   if((region.Protect&0xff)!=4 && (region.Protect&0xff)!=8) continue;
+   for(long chunk=region.Base;chunk<end;chunk+=buffer.Length){
+    int size=(int)Math.Min(buffer.Length,end-chunk);
+    UIntPtr got;
+    if(!ReadProcessMemory(h,new IntPtr(chunk),buffer,(UIntPtr)size,out got)) continue;
+    for(int offset=0;offset+4<=(int)got.ToUInt32();offset+=4){
+     if(!signatures.Contains(BitConverter.ToUInt32(buffer,offset))) continue;
+     uint unit=(uint)(chunk+offset);
+     if(!seen.Add(unit)) continue;
+     try { AddHero(unit,player); } catch(Exception) { }
+    }
+   }
+  }
+  if(scanReport!=null) scanReport+=Environment.NewLine+"Additional private-memory candidates: "+(markers.Count-initial);
+ }
+ string scanReport;
+ readonly System.Collections.Generic.List<string> objectReport=new System.Collections.Generic.List<string>();
+ bool recordObjects;
+ void Scan(Process game, bool check) {
+  recordObjects=check;
+  objectReport.Clear();
   long b=0;
   foreach(ProcessModule m in game.Modules) if(m.ModuleName.Equals("Game.dll",StringComparison.OrdinalIgnoreCase)) { if(m.FileVersionInfo.FileVersion != "1.27.0.52240") throw new Exception("Unsupported Game.dll version: "+m.FileVersionInfo.FileVersion); b=(uint)m.BaseAddress.ToInt32(); }
   if(b==0) throw new Exception("Game.dll absent");
   long selection=U(b+0xBE4238);
+  if(trackedProcess!=game.Id || trackedSelection!=selection){
+   trackedProcess=game.Id;
+   trackedSelection=selection;
+   trackedUnits.Clear();
+   trackedSignatures.Clear();
+   nextDiscovery=DateTime.MinValue;
+  }
   if(selection==0)return;
   int player=BitConverter.ToUInt16(Read(selection+0x28,2),0);
-  long list=U(U(selection+0x58+4*player)+0x34);
-  uint count=U(list+0x1F8);
+  if(player>=12) return;
 
-  if(count==0||count>24)return;
-  long table=U(U(b+0xBE40A8)+12);
-    long node=U(list+0x1F0);
-  uint anchor=U(node+8);
-  uint signature=U(anchor);
+  var signatures=trackedSignatures;
   var seen=new System.Collections.Generic.HashSet<uint>();
-  var reported = new System.Collections.Generic.HashSet<uint>();
-
-  // Current-match preview. Validate the selected object before using this temporary address.
-  const long currentMatchWindow = 0x1C542870;
-  try {
-   if (U(currentMatchWindow + 14 * 4) == anchor) {
-    byte[] entries = Read(currentMatchWindow, 33 * 4);
-    for (int offset = 0; offset < entries.Length; offset += 4) {
-     uint unit = BitConverter.ToUInt32(entries, offset);
+  for(int slot=0;slot<12;slot++){
+   try {
+    uint state=U(selection+0x58+4*slot);
+    if(state<0x10000) continue;
+    uint list=U((long)state+0x34);
+    if(list<0x10000) continue;
+    uint count=U((long)list+0x1F8);
+    if(count==0||count>24) continue;
+    uint node=U((long)list+0x1F0);
+    for(int i=0;i<count && node>=0x10000;i++){
+     uint unit=U((long)node+8);
+     node=U(node);
+     if(unit<0x10000 || !seen.Add(unit)) continue;
      try {
-      if (unit >= 0x10000 && seen.Add(unit) && U(unit) == signature && AddHero(unit, (uint)player))
-       reported.Add(unit);
-     } catch (Exception) { }
+      signatures.Add(U(unit));
+      AddHero(unit,(uint)player);
+     } catch(Exception) { }
     }
-    return;
+   } catch(Exception) { }
+  }
+  int selectedHeroes=markers.Count;
+  int readableBlocks=0, matchingObjects=0;
+  var selectedUnits=check ? new System.Collections.Generic.HashSet<uint>(seen) : null;
+  int[] knownEntries=new int[2], matchingEntries=new int[2];
+  if(check) scanReport=String.Format("Selection objects: {0}, signatures: {1}, heroes: {2}",seen.Count,signatures.Count,selectedHeroes);
+  if(signatures.Count==0) return;
+  if(!check){
+   foreach(uint unit in new System.Collections.Generic.List<uint>(trackedUnits)){
+    if(!seen.Add(unit)) continue;
+    try {
+     if(signatures.Contains(U(unit)) && AddHero(unit,(uint)player)) continue;
+    } catch(Exception) { }
+    trackedUnits.Remove(unit);
    }
-  } catch (Exception) { }
+   if(DateTime.UtcNow>=nextDiscovery){
+    CheckPrivateRegions(signatures,seen,(uint)player);
+    nextDiscovery=DateTime.UtcNow.AddSeconds(3);
+   }
+   return;
+  }
+
+  uint table;
+  try {
+   uint tableState=U(b+0xBE40A8);
+   if(tableState<0x10000) return;
+   table=U((long)tableState+12);
+  } catch(Exception) {
+   return;
+  }
+  if(table<0x10000) return;
 
   for(int block=0;block<256;block++){
    byte[] raw;
-   try{raw=Read(table+4096L*block,4096);}catch{continue;}
-   for(int i=4;i<raw.Length;i+=8){
-    uint p=BitConverter.ToUInt32(raw,i);
-
-    if(p<0x10000||(p&3)!=0||!seen.Add(p))continue;
-    try{
-     if(U(p)!=signature)continue;
-     if(AddHero(p,(uint)player))reported.Add(p);
-    }catch{}
+   try { raw=Read(table+4096L*block,4096); }
+   catch(Exception) { continue; }
+   readableBlocks++;
+   for(int i=check ? 0 : 4;i<raw.Length;i+=check ? 4 : 8){
+    uint unit=BitConverter.ToUInt32(raw,i);
+    if(unit<0x10000 || (unit&3)!=0) continue;
+    int lane=(i&4)/4;
+    if(check && selectedUnits.Contains(unit)) knownEntries[lane]++;
+    if(!seen.Add(unit)) continue;
+    try {
+     if(!signatures.Contains(U(unit))) continue;
+     matchingObjects++;
+     if(check) matchingEntries[lane]++;
+     AddHero(unit,(uint)player);
+    } catch(Exception) { }
    }
   }
-  for(int i=0;i<count && node!=0;i++){
-   uint unit=U(node+8);
-   if(unit!=0 && !reported.Contains(unit) && AddHero(unit,(uint)player))reported.Add(unit);
-   node=U(node);
-  }
+  if(check) scanReport+=Environment.NewLine+String.Format("Table blocks: {0}/256, matching objects: {1}, additional heroes: {2}",readableBlocks,matchingObjects,markers.Count-selectedHeroes);
+  if(check) scanReport+=Environment.NewLine+String.Format("Offsets +0/+4: known selection {0}/{1}, new matches {2}/{3}",knownEntries[0],knownEntries[1],matchingEntries[0],matchingEntries[1]);
+  if(check) CheckPrivateRegions(signatures,seen,(uint)player);
  }
  [STAThread]
  static void Main(string[] args) {
@@ -164,7 +280,7 @@ class Overlay : Form {
   bool check=args.Length==1 && args[0]=="--check";
   try {
    if(!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)){
-    Process.Start(new ProcessStartInfo(Application.ExecutablePath){Verb="runas",UseShellExecute=true});
+    Process.Start(new ProcessStartInfo(Application.ExecutablePath){Verb="runas",Arguments=check ? "--check" : "",UseShellExecute=true});
     return;
    }
    string[] values=File.ReadAllText(settings).Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
@@ -175,6 +291,7 @@ class Overlay : Form {
    using(var overlay=new Overlay(layout)){
     if(check){
      overlay.RefreshMarkers(true);
+     File.WriteAllText(Path.Combine(directory,"War3FriendlyOverlay-scan.txt"),(overlay.scanReport ?? "No active selection state.")+Environment.NewLine+String.Join(Environment.NewLine,overlay.objectReport.ToArray()));
      using(var log=File.CreateText(Path.Combine(directory,"War3FriendlyOverlay-check.txt")))
       foreach(var marker in overlay.markers)log.WriteLine("{0} {1:F3} {2:F3} {3}",marker.Item1,marker.Item2,marker.Item3,marker.Item4);
      return;
