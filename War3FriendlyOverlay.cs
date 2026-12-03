@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Windows.Forms;
 using System.Drawing;
 using System;
@@ -7,7 +8,7 @@ using System.Security.Principal;
 using System.Runtime.InteropServices;
 class Overlay : Form {
 
- readonly System.Collections.Generic.List<Tuple<string,float,float,string>> markers = new System.Collections.Generic.List<Tuple<string,float,float,string>>();
+ readonly System.Collections.Generic.List<Tuple<string,float,float,string,uint>> markers = new System.Collections.Generic.List<Tuple<string,float,float,string,uint>>();
  readonly Timer timer = new Timer();
  readonly int[] layout;
  readonly System.Collections.Generic.HashSet<uint> trackedUnits = new System.Collections.Generic.HashSet<uint>();
@@ -15,6 +16,8 @@ class Overlay : Form {
  int trackedProcess;
  long trackedSelection;
  DateTime nextDiscovery;
+ readonly System.Collections.Generic.List<Tuple<string,float,float,string,uint>> lastMarkers = new System.Collections.Generic.List<Tuple<string,float,float,string,uint>>();
+ DateTime lastMarkerUpdate;
  public Overlay(int[] layout) {
   this.layout=layout;
   FormBorderStyle=FormBorderStyle.None;
@@ -25,7 +28,7 @@ class Overlay : Form {
   StartPosition=FormStartPosition.Manual;
   Bounds=SystemInformation.VirtualScreen;
   DoubleBuffered=true;
-  timer.Interval=100;
+  timer.Interval=50;
   timer.Tick+=delegate {
    KeepAboveWar3();
    RefreshMarkers(false);
@@ -51,7 +54,7 @@ class Overlay : Form {
   if(GetWindowThreadProcessId(foreground,out processId)==0) return;
   try {
    using(var process=Process.GetProcessById((int)processId)) {
-    if(!process.ProcessName.Equals("War3",StringComparison.OrdinalIgnoreCase)) return;
+    if(!IsWar3Process(process.ProcessName)) return;
    }
   } catch(ArgumentException) {
    return;
@@ -73,25 +76,33 @@ class Overlay : Form {
    float x=layout[0]-Left+(marker.Item2-layout[4])*layout[2]/(layout[6]-layout[4]);
    float y=layout[1]-Top+(layout[7]-marker.Item3)*layout[3]/(layout[7]-layout[5]);
    if(x<layout[0]-Left || x>layout[0]-Left+layout[2] || y<layout[1]-Top || y>layout[1]-Top+layout[3])continue;
-   e.Graphics.FillEllipse(Brushes.Lime,x-3,y-3,6,6);
-   Color textColor;
-   if (marker.Item4 == "Self")
-   {
-    textColor = Color.Yellow;
+   bool friendly=marker.Item4=="Self" || marker.Item4=="Friendly";
+   if(friendly){
+    e.Graphics.FillEllipse(Brushes.Lime,x-3,y-3,6,6);
+   } else if(marker.Item4=="Enemy"){
+    var labelBounds=new Rectangle((int)x-10,(int)y-7,20,14);
+    TextRenderer.DrawText(e.Graphics,marker.Item5.ToString(),Font,labelBounds,Color.Red,
+      TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
    }
-   else if (marker.Item4 == "Friendly")
-   {
-    textColor = Color.Lime;
-   } else
-   {
-    textColor = Color.Red;
-   }
-   TextRenderer.DrawText(e.Graphics,marker.Item1,Font,new Point((int)x+4,(int)y-8),textColor,Color.Black);
   }
+ }
+ static bool IsWar3Process(string name) {
+  return name.Equals("War3",StringComparison.OrdinalIgnoreCase) ||
+         name.Equals("16_war3",StringComparison.OrdinalIgnoreCase);
  }
  void RefreshMarkers(bool check) {
   markers.Clear();
-  foreach(var game in Process.GetProcessesByName("War3")) using(game) {
+  bool gameFound=false;
+  foreach(var game in Process.GetProcessesByName("War3").Concat(Process.GetProcessesByName("16_war3"))) using(game) {
+   gameFound=true;
+   if(trackedProcess!=game.Id){
+    trackedProcess=game.Id;
+    trackedSelection=0;
+    trackedUnits.Clear();
+    trackedSignatures.Clear();
+    lastMarkers.Clear();
+    nextDiscovery=DateTime.MinValue;
+   }
 
    IntPtr handle=OpenProcess(0x410,false,game.Id);
    if(handle==IntPtr.Zero){if(check)throw new System.ComponentModel.Win32Exception();continue;}
@@ -101,13 +112,27 @@ class Overlay : Form {
    finally { CloseHandle(handle); }
    break;
   }
+  if(check) return;
+  if(!gameFound){
+   trackedProcess=0;
+   lastMarkers.Clear();
+   return;
+  }
+  DateTime now=DateTime.UtcNow;
+  if(markers.Count>0){
+   lastMarkers.Clear();
+   lastMarkers.AddRange(markers);
+   lastMarkerUpdate=now;
+  } else if(now-lastMarkerUpdate<=TimeSpan.FromSeconds(2)){
+   markers.AddRange(lastMarkers);
+  }
  }
  const int HeroAttributesOffset = 0x1F0;
  const int PositionOffset = 0x284;
  const int OwnerSlotOffset = 0x58;
  static int Team(uint slot) {
-  if(slot <= 4) return 1;
-  if(slot <= 9) return 2;
+  if(slot >= 1 && slot <= 5) return 1;
+  if(slot >= 7 && slot <= 11) return 2;
   return 0;
  }
  static string Relation(uint owner, uint localSlot) {
@@ -127,7 +152,7 @@ class Overlay : Form {
   byte[] position = Read(unit + PositionOffset, 8);
   float x = BitConverter.ToSingle(position, 0), y = BitConverter.ToSingle(position, 4);
   if (float.IsNaN(x) || float.IsNaN(y) || float.IsInfinity(x) || float.IsInfinity(y)) return false;
-  markers.Add(Tuple.Create(System.Text.Encoding.ASCII.GetString(code),x,y,relation));
+  markers.Add(Tuple.Create(System.Text.Encoding.ASCII.GetString(code),x,y,relation,owner));
   trackedUnits.Add(unit);
   if(recordObjects) objectReport.Add(String.Format("{0} address=0x{1:X8} owner={2} local={3}",markers[markers.Count-1].Item1,unit,owner,localSlot));
   return true;
@@ -186,14 +211,13 @@ class Overlay : Form {
   foreach(ProcessModule m in game.Modules) if(m.ModuleName.Equals("Game.dll",StringComparison.OrdinalIgnoreCase)) { if(m.FileVersionInfo.FileVersion != "1.27.0.52240") throw new Exception("Unsupported Game.dll version: "+m.FileVersionInfo.FileVersion); b=(uint)m.BaseAddress.ToInt32(); }
   if(b==0) throw new Exception("Game.dll absent");
   long selection=U(b+0xBE4238);
-  if(trackedProcess!=game.Id || trackedSelection!=selection){
-   trackedProcess=game.Id;
+  if(selection==0)return;
+  if(trackedSelection!=selection){
    trackedSelection=selection;
    trackedUnits.Clear();
-   trackedSignatures.Clear();
+   lastMarkers.Clear();
    nextDiscovery=DateTime.MinValue;
   }
-  if(selection==0)return;
   int player=BitConverter.ToUInt16(Read(selection+0x28,2),0);
   if(player>=12) return;
 
