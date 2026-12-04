@@ -178,6 +178,7 @@ class Overlay : Form {
  const int OwnerSlotOffset = 0x58;
  const int UnitFlagsOffset = 0x5C;
  const uint UnitDeadFlag = 0x08;
+ const uint WardActiveFlag = 0x01000000;
  const uint UnitIllusionFlag = 0x40000000;
  static int Team(uint slot) {
   if(slot >= 1 && slot <= 5) return 1;
@@ -199,7 +200,8 @@ class Overlay : Form {
   string unitCode=System.Text.Encoding.ASCII.GetString(code);
   bool ward=unitCode==ObserverWardCode || unitCode==SentryWardCode;
   if(ward){
-   if(owner>=12 || (U((long)unit+UnitFlagsOffset)&UnitDeadFlag)!=0) return false;
+   uint flags=U((long)unit+UnitFlagsOffset);
+   if(owner>=12 || (flags&(WardActiveFlag|UnitDeadFlag))!=WardActiveFlag) return false;
   } else if(U((long)unit+HeroAttributesOffset)<0x10000){
    return false;
   }
