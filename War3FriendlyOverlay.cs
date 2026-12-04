@@ -1,4 +1,4 @@
-using HeroStats = System.Tuple<float,float,float,float,int?,bool?>;
+using HeroStats = System.Tuple<float?,float?,float?,float?,int?,bool>;
 using System.Linq;
 using System.Windows.Forms;
 using System.Drawing;
@@ -104,6 +104,7 @@ class Overlay : Form {
   float mapTop = layout[1] - Top;
   e.Graphics.DrawRectangle(Pens.Cyan, mapLeft, mapTop, layout[2], layout[3]);
   foreach(var marker in displayedMarkers) {
+   if(marker.Item6.Item6) continue;
    float x=layout[0]-Left+(marker.Item2-layout[4])*layout[2]/(layout[6]-layout[4]);
    float y=layout[1]-Top+(layout[7]-marker.Item3)*layout[3]/(layout[7]-layout[5]);
    if(x<layout[0]-Left || x>layout[0]-Left+layout[2] || y<layout[1]-Top || y>layout[1]-Top+layout[3])continue;
@@ -163,6 +164,8 @@ class Overlay : Form {
  const int HeroAttributesOffset = 0x1F0;
  const int PositionOffset = 0x284;
  const int OwnerSlotOffset = 0x58;
+ const int UnitFlagsOffset = 0x5C;
+ const uint UnitDeadFlag = 0x08;
  static int Team(uint slot) {
   if(slot >= 1 && slot <= 5) return 1;
   if(slot >= 7 && slot <= 11) return 2;
@@ -274,21 +277,23 @@ class Overlay : Form {
                       BitConverter.ToUInt32(data,0x20),BitConverter.ToUInt32(data,0x24));
  }
  HeroStats GetStats(uint unit){
+  bool dead=(U((long)unit+UnitFlagsOffset)&UnitDeadFlag)!=0;
+  var statusOnly=new HeroStats(null,null,null,null,null,dead);
   Tuple<long,long> addresses;
-  if(!statLocations.TryGetValue(unit,out addresses)) return null;
+  if(!statLocations.TryGetValue(unit,out addresses)) return statusOnly;
   try {
    var key=GetStatKey(unit);
    byte[] life=Read(addresses.Item1,0x74), magic=Read(addresses.Item2,0x74);
    if(BitConverter.ToUInt32(life,0)!=key.Item1 || BitConverter.ToUInt32(life,4)!=key.Item2 ||
       BitConverter.ToUInt32(magic,0)!=key.Item3 || BitConverter.ToUInt32(magic,4)!=key.Item4){
     statLocations.Remove(unit);
-    return null;
+    return statusOnly;
    }
    float hp=BitConverter.ToSingle(life,0x64), maxHp=BitConverter.ToSingle(life,0x70);
    float mana=BitConverter.ToSingle(magic,0x64), maxMana=BitConverter.ToSingle(magic,0x70);
-   if(!(hp>=0 && maxHp>0 && hp<=maxHp+1 && mana>=0 && maxMana>=0 && mana<=maxMana+1)) return null;
-   return new HeroStats(hp,maxHp,mana,maxMana,null,null);
-  } catch(Exception) { statLocations.Remove(unit); return null; }
+   if(!(hp>=0 && maxHp>0 && hp<=maxHp+1 && mana>=0 && maxMana>=0 && mana<=maxMana+1)) return statusOnly;
+   return new HeroStats(hp,maxHp,mana,maxMana,null,dead);
+  } catch(Exception) { statLocations.Remove(unit); return statusOnly; }
  }
  System.Collections.Generic.Dictionary<Tuple<uint,uint,uint,uint>,uint> GetStatKeys(){
   var keys=new System.Collections.Generic.Dictionary<Tuple<uint,uint,uint,uint>,uint>();
@@ -380,7 +385,8 @@ class Overlay : Form {
     var stats=GetStats(unit);
     uint owner=U((long)unit+OwnerSlotOffset);
     string code=System.Text.Encoding.ASCII.GetString(Read((long)unit+0x30,4).Reverse().ToArray());
-    objectReport.Add(stats==null ? String.Format("Stats slot={0} {1}: unmatched",owner,code) :
+    objectReport.Add(String.Format("State slot={0} {1}: {2}",owner,code,stats.Item6 ? "Dead" : "Alive"));
+    objectReport.Add(!stats.Item1.HasValue ? String.Format("Stats slot={0} {1}: unmatched",owner,code) :
      String.Format("Stats slot={0} {1}: HP {2:F2}/{3:F2}, MP {4:F2}/{5:F2}",owner,code,stats.Item1,stats.Item2,stats.Item3,stats.Item4));
    }
   } finally { CloseHandle(process); h=IntPtr.Zero; }
