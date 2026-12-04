@@ -13,6 +13,9 @@ class Overlay : Form {
  readonly Timer timer = new Timer();
  volatile Tuple<string,float,float,string,uint,HeroStats>[] displayedMarkers = new Tuple<string,float,float,string,uint,HeroStats>[0];
  readonly int[] layout;
+ readonly System.Collections.Generic.HashSet<uint> trackedWards = new System.Collections.Generic.HashSet<uint>();
+ const string ObserverWardCode = "o033";
+ const string SentryWardCode = "o034";
  readonly System.Collections.Generic.HashSet<uint> trackedUnits = new System.Collections.Generic.HashSet<uint>();
  readonly System.Collections.Generic.HashSet<uint> trackedSignatures = new System.Collections.Generic.HashSet<uint>();
  int trackedProcess;
@@ -108,6 +111,14 @@ class Overlay : Form {
    float x=layout[0]-Left+(marker.Item2-layout[4])*layout[2]/(layout[6]-layout[4]);
    float y=layout[1]-Top+(layout[7]-marker.Item3)*layout[3]/(layout[7]-layout[5]);
    if(x<layout[0]-Left || x>layout[0]-Left+layout[2] || y<layout[1]-Top || y>layout[1]-Top+layout[3])continue;
+   if(marker.Item1==ObserverWardCode){
+    e.Graphics.FillEllipse(Brushes.GreenYellow,x-2,y-2,4,4);
+    continue;
+   }
+   if(marker.Item1==SentryWardCode){
+    e.Graphics.DrawEllipse(Pens.DeepSkyBlue,x-5,y-5,10,10);
+    continue;
+   }
    bool friendly=marker.Item4=="Self" || marker.Item4=="Friendly";
    if(friendly){
     e.Graphics.FillEllipse(Brushes.Lime,x-3,y-3,6,6);
@@ -131,6 +142,7 @@ class Overlay : Form {
     trackedProcess=game.Id;
     trackedSelection=0;
     trackedUnits.Clear();
+   trackedWards.Clear();
     trackedSignatures.Clear();
     statLocations.Clear();
     nextStatSearch=DateTime.MinValue;
@@ -180,17 +192,26 @@ class Overlay : Form {
  bool AddHero(uint unit, uint localSlot) {
   uint owner=U(unit+OwnerSlotOffset);
   string relation=Relation(owner,localSlot);
-  uint hero = U(unit + HeroAttributesOffset);
-  if (hero < 0x10000) return false;
   byte[] code = Read(unit + 0x30, 4);
   Array.Reverse(code);
   foreach (byte c in code) if (!Char.IsLetterOrDigit((char)c) || c > 127) return false;
+  string unitCode=System.Text.Encoding.ASCII.GetString(code);
+  bool ward=unitCode==ObserverWardCode || unitCode==SentryWardCode;
+  if(ward){
+   if(owner>=12 || (U((long)unit+UnitFlagsOffset)&UnitDeadFlag)!=0) return false;
+  } else if(U((long)unit+HeroAttributesOffset)<0x10000){
+   return false;
+  }
   byte[] position = Read(unit + PositionOffset, 8);
   float x = BitConverter.ToSingle(position, 0), y = BitConverter.ToSingle(position, 4);
   if (float.IsNaN(x) || float.IsNaN(y) || float.IsInfinity(x) || float.IsInfinity(y)) return false;
-  markers.Add(Tuple.Create(System.Text.Encoding.ASCII.GetString(code),x,y,relation,owner,GetStats(unit)));
+  var stats=ward ? new HeroStats(null,null,null,null,null,false) : GetStats(unit);
+  markers.Add(Tuple.Create(unitCode,x,y,relation,owner,stats));
+  if(ward) trackedWards.Add(unit);
+  else trackedWards.Remove(unit);
   trackedUnits.Add(unit);
-  if(recordObjects) objectReport.Add(String.Format("{0} address=0x{1:X8} owner={2} local={3}",markers[markers.Count-1].Item1,unit,owner,localSlot));
+  if(recordObjects && ward) objectReport.Add(String.Format("Ward {0} slot={1} X={2:F2} Y={3:F2}",unitCode,owner,x,y));
+  if(recordObjects && !ward) objectReport.Add(String.Format("{0} address=0x{1:X8} owner={2} local={3}",markers[markers.Count-1].Item1,unit,owner,localSlot));
   return true;
  }
  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
@@ -298,6 +319,7 @@ class Overlay : Form {
  System.Collections.Generic.Dictionary<Tuple<uint,uint,uint,uint>,uint> GetStatKeys(){
   var keys=new System.Collections.Generic.Dictionary<Tuple<uint,uint,uint,uint>,uint>();
   foreach(uint unit in trackedUnits){
+   if(trackedWards.Contains(unit)) continue;
    try { keys[GetStatKey(unit)]=unit; } catch(Exception) { }
   }
   return keys;
@@ -365,7 +387,7 @@ class Overlay : Form {
    }
    statSearch=null;
   }
-  if(statSearch!=null || DateTime.UtcNow<nextStatSearch || trackedUnits.All(statLocations.ContainsKey)) return;
+  if(statSearch!=null || DateTime.UtcNow<nextStatSearch || trackedUnits.All(unit=>trackedWards.Contains(unit) || statLocations.ContainsKey(unit))) return;
   var keys=GetStatKeys();
   if(keys.Count==0) return;
   statProcess=processId;
@@ -381,7 +403,7 @@ class Overlay : Form {
   if(process==IntPtr.Zero) return;
   h=process;
   try {
-   foreach(uint unit in trackedUnits.OrderBy(unit=>U((long)unit+OwnerSlotOffset))){
+   foreach(uint unit in trackedUnits.Where(unit=>!trackedWards.Contains(unit)).OrderBy(unit=>U((long)unit+OwnerSlotOffset))){
     var stats=GetStats(unit);
     uint owner=U((long)unit+OwnerSlotOffset);
     string code=System.Text.Encoding.ASCII.GetString(Read((long)unit+0x30,4).Reverse().ToArray());
@@ -414,6 +436,7 @@ class Overlay : Form {
    statLocations.Clear();
    nextStatSearch=DateTime.MinValue;
    trackedUnits.Clear();
+   trackedWards.Clear();
    lastMarkers.Clear();
    nextDiscovery=DateTime.MinValue;
   }
@@ -455,6 +478,7 @@ class Overlay : Form {
      if(signatures.Contains(U(unit)) && AddHero(unit,(uint)player)) continue;
     } catch(Exception) { }
     trackedUnits.Remove(unit);
+    trackedWards.Remove(unit);
    }
    PollDiscovery(game.Id,selection,signatures,seen,(uint)player);
    PollStats(game.Id,selection);
