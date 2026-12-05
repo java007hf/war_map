@@ -13,6 +13,10 @@ class Overlay : Form {
  readonly Timer timer = new Timer();
  volatile Tuple<string,float,float,string,uint,HeroStats>[] displayedMarkers = new Tuple<string,float,float,string,uint,HeroStats>[0];
  Tuple<string,float,float,string,uint,HeroStats>[] paintedMarkers;
+ const float LowEnemyHealth=300f;
+ const uint BlinkHalfPeriodMs=350;
+ readonly Stopwatch blinkClock=Stopwatch.StartNew();
+ bool blinkVisible=true;
  readonly int[] layout;
  const int ReferenceWidth=1920, ReferenceHeight=1080;
  Rectangle mapBounds;
@@ -66,7 +70,11 @@ class Overlay : Form {
    var previousBounds=mapBounds;
    mapBounds=UpdateGameWindow();
    var current=displayedMarkers;
-   if(previousBounds!=mapBounds || paintedMarkers!=current){
+   bool showBlink=(blinkClock.ElapsedMilliseconds/BlinkHalfPeriodMs)%2==0;
+   bool blinkChanged=showBlink!=blinkVisible;
+   blinkVisible=showBlink;
+   if(previousBounds!=mapBounds || paintedMarkers!=current ||
+      (blinkChanged && !mapBounds.IsEmpty && current.Any(IsLowHealthEnemy))){
     paintedMarkers=current;
     Invalidate();
    }
@@ -103,9 +111,15 @@ class Overlay : Form {
    var b=markers[i];
    if(a.Item1!=b.Item1 || a.Item2!=b.Item2 || a.Item3!=b.Item3 ||
       a.Item4!=b.Item4 || a.Item5!=b.Item5 ||
-      a.Item6.Item6!=b.Item6.Item6 || a.Item6.Item7!=b.Item6.Item7) return false;
+      a.Item6.Item6!=b.Item6.Item6 || a.Item6.Item7!=b.Item6.Item7 ||
+      IsLowHealthEnemy(a)!=IsLowHealthEnemy(b)) return false;
   }
   return true;
+ }
+ static bool IsLowHealthEnemy(Tuple<string,float,float,string,uint,HeroStats> marker) {
+  var stats=marker.Item6;
+  return marker.Item4=="Enemy" && !stats.Item6 && !stats.Item7 &&
+   stats.Item1.HasValue && stats.Item1.Value<LowEnemyHealth;
  }
  protected override bool ShowWithoutActivation { get {return true;} }
  static readonly IntPtr HwndTopMost = new IntPtr(-1);
@@ -280,7 +294,7 @@ class Overlay : Form {
    }
    if(friendly){
     e.Graphics.FillEllipse(Brushes.Lime,x-3,y-3,6,6);
-   } else if(marker.Item4=="Enemy"){
+   } else if(marker.Item4=="Enemy" && (blinkVisible || !IsLowHealthEnemy(marker))){
     DrawMapLabel(e.Graphics,marker.Item5.ToString(),x,y,Color.Red);
    }
   }
