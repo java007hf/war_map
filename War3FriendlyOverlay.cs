@@ -29,6 +29,12 @@ class Overlay : Form {
   "o100","o101","o102","o103","o104","o105","o106","o107","o108","o109","o10A","o10B","o10C","o10D","o10E",
   "o200","o201","o202","o203","o204","o205"
  };
+ const string ProximityMineCode="o01V";
+ static readonly System.Collections.Generic.HashSet<string> mineCodes=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal){
+  "o01Q","o01R","o01S","o01T",ProximityMineCode
+ };
+ const string TechiesHeroCode="H01V";
+ uint? landMineOwner;
  const string SentryWardCode = "o034";
  const string MapSentryWardCode = "oeye";
  readonly System.Collections.Generic.HashSet<uint> trackedUnits = new System.Collections.Generic.HashSet<uint>();
@@ -262,6 +268,11 @@ class Overlay : Form {
     DrawMapLabel(e.Graphics,"G",x,y,Color.DeepSkyBlue);
     continue;
    }
+   if(mineCodes.Contains(marker.Item1)){
+    bool proximity=marker.Item1==ProximityMineCode;
+    DrawMapLabel(e.Graphics,proximity ? "P" : "M",x,y,proximity ? Color.Yellow : Color.Orange);
+    continue;
+   }
    bool friendly=marker.Item4=="Self" || marker.Item4=="Friendly";
    if(IsCourier(marker.Item1)){
     DrawMapLabel(e.Graphics,"$",x,y,friendly ? Color.Lime : Color.Red);
@@ -290,6 +301,7 @@ class Overlay : Form {
    gameFound=true;
    if(trackedProcess!=game.Id){
     trackedProcess=game.Id;
+    landMineOwner=null;
     trackedSelection=0;
     trackedUnits.Clear();
    trackedNonHeroes.Clear();
@@ -354,8 +366,11 @@ class Overlay : Form {
   string unitCode=System.Text.Encoding.ASCII.GetString(code);
   bool ward=IsObserverWard(unitCode) || IsSentryWard(unitCode);
   bool courier=IsCourier(unitCode);
+  bool mine=mineCodes.Contains(unitCode);
+  bool nonHero=ward || courier || mine;
+  if(!landMineOwner.HasValue && unitCode==TechiesHeroCode && Team(owner)!=0) landMineOwner=owner;
   string relation=Relation(owner,localSlot,courier);
-  if(recordObjects && !ward && !courier && owner<12 && U((long)unit+HeroAttributesOffset)<0x10000){
+  if(recordObjects && !nonHero && owner<12 && U((long)unit+HeroAttributesOffset)<0x10000){
    var coordinates=Read((long)unit+PositionOffset,8);
    float candidateX=BitConverter.ToSingle(coordinates,0), candidateY=BitConverter.ToSingle(coordinates,4);
    if(candidateX>=layout[4] && candidateX<=layout[6] && candidateY>=layout[5] && candidateY<=layout[7])
@@ -370,20 +385,28 @@ class Overlay : Form {
    uint flags=U((long)unit+UnitFlagsOffset);
    if((relation!="Self" && relation!="Friendly" && relation!="Enemy") ||
       (flags&(UnitDeadFlag|UnitIllusionFlag))!=0) return false;
+  } else if(mine){
+   uint flags=U((long)unit+UnitFlagsOffset);
+   if(recordObjects && unitCode==ProximityMineCode)
+    objectReport.Add(String.Format("Proximity mine candidate slot={0} flags=0x{1:X8}",owner,flags));
+   if(owner!=(landMineOwner ?? localSlot) ||
+      (flags&(WardActiveFlag|UnitDeadFlag|UnitIllusionFlag))!=WardActiveFlag) return false;
   } else if(U((long)unit+HeroAttributesOffset)<0x10000){
    return false;
   }
   byte[] position = Read(unit + PositionOffset, 8);
   float x = BitConverter.ToSingle(position, 0), y = BitConverter.ToSingle(position, 4);
   if (float.IsNaN(x) || float.IsNaN(y) || float.IsInfinity(x) || float.IsInfinity(y)) return false;
-  var stats=ward || courier ? new HeroStats(null,null,null,null,null,false,false) : GetStats(unit);
+  var stats=nonHero ? new HeroStats(null,null,null,null,null,false,false) : GetStats(unit);
   markers.Add(Tuple.Create(unitCode,x,y,relation,owner,stats));
-  if(ward || courier) trackedNonHeroes.Add(unit);
+  if(nonHero) trackedNonHeroes.Add(unit);
   else trackedNonHeroes.Remove(unit);
   trackedUnits.Add(unit);
   if(recordObjects && ward) objectReport.Add(String.Format("Ward {0} slot={1} X={2:F2} Y={3:F2}",unitCode,owner,x,y));
   if(recordObjects && courier) objectReport.Add(String.Format("Courier {0} slot={1} {2} X={3:F2} Y={4:F2}",unitCode,owner,relation,x,y));
-  if(recordObjects && !ward && !courier) objectReport.Add(String.Format("{0} address=0x{1:X8} owner={2} local={3}",unitCode,unit,owner,localSlot));
+  if(recordObjects && mine) objectReport.Add(String.Format("{0} {1} slot={2} view={3} X={4:F2} Y={5:F2}",
+   unitCode==ProximityMineCode ? "Proximity mine" : "Land mine",unitCode,owner,localSlot,x,y));
+  if(recordObjects && !nonHero) objectReport.Add(String.Format("{0} address=0x{1:X8} owner={2} local={3}",unitCode,unit,owner,localSlot));
   return true;
  }
  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
@@ -416,7 +439,7 @@ class Overlay : Form {
   return ((uint)code[0]<<24)|((uint)code[1]<<16)|((uint)code[2]<<8)|code[3];
  }
  static readonly System.Collections.Generic.HashSet<uint> knownNonHeroCodes=new System.Collections.Generic.HashSet<uint>(
-  courierCodes.Concat(new[]{ObserverWardCode,MapObserverWardCode,SentryWardCode,MapSentryWardCode}).Select(UnitCodeValue));
+  courierCodes.Concat(mineCodes).Concat(new[]{ObserverWardCode,MapObserverWardCode,SentryWardCode,MapSentryWardCode}).Select(UnitCodeValue));
  static bool IsKnownNonHeroCode(uint code) {
   return knownNonHeroCodes.Contains(code);
  }
