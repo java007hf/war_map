@@ -14,15 +14,21 @@ class Overlay : Form {
  volatile Tuple<string,float,float,string,uint,HeroStats>[] displayedMarkers = new Tuple<string,float,float,string,uint,HeroStats>[0];
  Tuple<string,float,float,string,uint,HeroStats>[] paintedMarkers;
  readonly int[] layout;
- const int PaintMargin=12;
- Size mapSize;
+ const int ReferenceWidth=1920, ReferenceHeight=1080;
+ Rectangle mapBounds;
  IntPtr gameWindow;
+ IntPtr borderlessWindow;
+ uint windowedStyle;
+ WindowPlacement windowedPlacement;
  bool gameWasForeground, gameWasFullscreen;
  readonly System.Collections.Generic.HashSet<uint> trackedNonHeroes = new System.Collections.Generic.HashSet<uint>();
  const string ObserverWardCode = "o033";
  const string MapObserverWardCode = "o004";
- const string AnimalCourierCode = "n0KZ";
- const string CrowCourierCode = "e01H";
+ static readonly System.Collections.Generic.HashSet<string> courierCodes=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal){
+  "n0KZ","e01H",
+  "o100","o101","o102","o103","o104","o105","o106","o107","o108","o109","o10A","o10B","o10C","o10D","o10E",
+  "o200","o201","o202","o203","o204","o205"
+ };
  const string SentryWardCode = "o034";
  const string MapSentryWardCode = "oeye";
  readonly System.Collections.Generic.HashSet<uint> trackedUnits = new System.Collections.Generic.HashSet<uint>();
@@ -51,10 +57,10 @@ class Overlay : Form {
   DoubleBuffered=true;
   timer.Interval=50;
   timer.Tick+=delegate {
-   var previousSize=mapSize;
-   mapSize=UpdateGameWindow();
+   var previousBounds=mapBounds;
+   mapBounds=UpdateGameWindow();
    var current=displayedMarkers;
-   if(previousSize!=mapSize || paintedMarkers!=current){
+   if(previousBounds!=mapBounds || paintedMarkers!=current){
     paintedMarkers=current;
     Invalidate();
    }
@@ -100,25 +106,41 @@ class Overlay : Form {
  static readonly IntPtr HwndNoTopMost = new IntPtr(-2);
  const uint SwpNoSize = 0x0001;
  const uint SwpNoMove = 0x0002;
+ const uint SwpNoZOrder = 0x0004;
  const uint SwpNoActivate = 0x0010;
+ const uint SwpFrameChanged = 0x0020;
  const uint GwHwndPrev = 3;
+ const int GwlStyle = -16;
+ const uint WindowFrame = 0x00C40000;
+ const uint WindowPopup = 0x80000000;
  [StructLayout(LayoutKind.Sequential)]
  struct NativeRect { public int Left, Top, Right, Bottom; }
  [StructLayout(LayoutKind.Sequential)]
  struct NativePoint { public int X, Y; }
+ [StructLayout(LayoutKind.Sequential)]
+ struct WindowPlacement {
+  public int Length, Flags, ShowCommand;
+  public NativePoint MinPosition, MaxPosition;
+  public NativeRect NormalPosition;
+ }
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window,uint command);
  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window,out NativeRect rect);
+ [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window,out NativeRect rect);
  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window,ref NativePoint point);
  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
+ [DllImport("user32.dll")] static extern uint GetWindowLong(IntPtr window,int index);
+ [DllImport("user32.dll")] static extern uint SetWindowLong(IntPtr window,int index,uint value);
+ [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr window,ref WindowPlacement placement);
+ [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr window,ref WindowPlacement placement);
  [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
- Size UpdateGameWindow() {
-  if(!IsHandleCreated || !Visible) return Size.Empty;
+ Rectangle UpdateGameWindow() {
+  if(!IsHandleCreated || !Visible) return Rectangle.Empty;
   IntPtr foreground=GetForegroundWindow();
   IntPtr window=foreground;
   if(window==IntPtr.Zero || (window!=gameWindow && !IsGameWindow(window))){
@@ -129,49 +151,77 @@ class Overlay : Form {
    gameWindow=IntPtr.Zero;
    gameWasForeground=false;
    gameWasFullscreen=false;
-   return Size.Empty;
+   return Rectangle.Empty;
   }
 
   int clientWidth, clientHeight;
   var origin=new NativePoint();
+  var screen=Screen.FromHandle(window).Bounds;
   bool fullscreen=false;
   if(IsIconic(window)){
-   var screen=Screen.FromHandle(window).Bounds;
    origin.X=screen.X;
    origin.Y=screen.Y;
    clientWidth=screen.Width;
    clientHeight=screen.Height;
   } else {
    NativeRect client;
-   if(!GetClientRect(window,out client) || !ClientToScreen(window,ref origin)) return Size.Empty;
+   if(!GetClientRect(window,out client) || !ClientToScreen(window,ref origin)) return Rectangle.Empty;
    clientWidth=client.Right-client.Left;
    clientHeight=client.Bottom-client.Top;
-   var screen=Screen.FromHandle(window).Bounds;
    fullscreen=new Rectangle(origin.X,origin.Y,clientWidth,clientHeight).Contains(screen);
   }
-  if(clientWidth<=0 || clientHeight<=0) return Size.Empty;
-  double scaleX=(double)clientWidth/(layout.Length==10 ? layout[8] : 1920);
-  double scaleY=(double)clientHeight/(layout.Length==10 ? layout[9] : 1080);
-  int left=(int)Math.Round(layout[0]*scaleX), top=(int)Math.Round(layout[1]*scaleY);
-  int width=Math.Max(1,(int)Math.Round(layout[2]*scaleX));
-  int height=Math.Max(1,(int)Math.Round(layout[3]*scaleY));
+  if(clientWidth<=0 || clientHeight<=0) return Rectangle.Empty;
   bool gameIsForeground=window==foreground;
   bool raise=gameIsForeground &&
     (!gameWasForeground || window!=gameWindow || (fullscreen && !gameWasFullscreen) || IsAboveOverlay(window));
   if(raise) SetWindowPos(Handle,HwndNoTopMost,0,0,0,0,SwpNoActivate|SwpNoMove|SwpNoSize);
-  if(!SetWindowPos(Handle,HwndTopMost,origin.X+left-PaintMargin,origin.Y+top-PaintMargin,
-    width+2*PaintMargin,height+2*PaintMargin,SwpNoActivate)) return Size.Empty;
+  if(!SetWindowPos(Handle,HwndTopMost,screen.X,screen.Y,screen.Width,screen.Height,SwpNoActivate))
+   return Rectangle.Empty;
   gameWindow=window;
   gameWasForeground=gameIsForeground;
   gameWasFullscreen=fullscreen;
   if(raise) Invalidate();
-  return new Size(width,height);
+  return ScaleMapBounds(layout,new Rectangle(origin.X-screen.X,origin.Y-screen.Y,clientWidth,clientHeight));
+ }
+ static Rectangle ScaleMapBounds(int[] layout,Rectangle client) {
+  double scaleX=(double)client.Width/layout[8], scaleY=(double)client.Height/layout[9];
+  return new Rectangle(client.Left+(int)Math.Round(layout[0]*scaleX),client.Top+(int)Math.Round(layout[1]*scaleY),
+   Math.Max(1,(int)Math.Round(layout[2]*scaleX)),Math.Max(1,(int)Math.Round(layout[3]*scaleY)));
  }
  bool IsAboveOverlay(IntPtr game) {
   for(IntPtr window=GetWindow(Handle,GwHwndPrev);window!=IntPtr.Zero;window=GetWindow(window,GwHwndPrev)){
    if(window==game) return true;
   }
   return false;
+ }
+ bool SetBorderless() {
+  IntPtr window=IsWindow(gameWindow) ? gameWindow : FindGameWindow();
+  if(window==IntPtr.Zero || IsIconic(window)) return false;
+  uint style=GetWindowLong(window,GwlStyle);
+  if(style==0) return false;
+  var screen=Screen.FromHandle(window).Bounds;
+  NativeRect bounds;
+  if((style&WindowFrame)==0 && GetWindowRect(window,out bounds) &&
+     Rectangle.FromLTRB(bounds.Left,bounds.Top,bounds.Right,bounds.Bottom)==screen) return false;
+  var placement=new WindowPlacement{Length=Marshal.SizeOf(typeof(WindowPlacement))};
+  if(!GetWindowPlacement(window,ref placement)) return false;
+  if(SetWindowLong(window,GwlStyle,(style&~WindowFrame)|WindowPopup)==0) return false;
+  borderlessWindow=window;
+  windowedStyle=style;
+  windowedPlacement=placement;
+  if(SetWindowPos(window,IntPtr.Zero,screen.X,screen.Y,screen.Width,screen.Height,
+    SwpFrameChanged|SwpNoActivate|SwpNoZOrder)) return true;
+  RestoreWindowFrame();
+  return false;
+ }
+ void RestoreWindowFrame() {
+  if(IsWindow(borderlessWindow)){
+   SetWindowLong(borderlessWindow,GwlStyle,windowedStyle);
+   SetWindowPos(borderlessWindow,IntPtr.Zero,0,0,0,0,
+    SwpFrameChanged|SwpNoActivate|SwpNoZOrder|SwpNoMove|SwpNoSize);
+   SetWindowPlacement(borderlessWindow,ref windowedPlacement);
+  }
+  borderlessWindow=IntPtr.Zero;
  }
  static bool IsGameWindow(IntPtr window) {
   uint processId;
@@ -196,8 +246,8 @@ class Overlay : Form {
  }
  protected override void OnPaint(PaintEventArgs e) {
   base.OnPaint(e);
-  if(mapSize.IsEmpty) return;
-  var map=new Rectangle(PaintMargin,PaintMargin,mapSize.Width,mapSize.Height);
+  if(mapBounds.IsEmpty) return;
+  var map=mapBounds;
   e.Graphics.DrawRectangle(Pens.Cyan,map);
   foreach(var marker in displayedMarkers) {
    if(marker.Item6.Item6 || marker.Item6.Item7) continue;
@@ -285,21 +335,26 @@ class Overlay : Form {
   if(slot >= 7 && slot <= 11) return 2;
   return 0;
  }
- static string Relation(uint owner, uint localSlot) {
+ static string Relation(uint owner, uint localSlot,bool courier) {
   if(owner == localSlot) return "Self";
   int ownerTeam = Team(owner), localTeam = Team(localSlot);
+  if(courier){
+   // This map assigns shared couriers to the two faction slots.
+   if(owner==13) ownerTeam=1;
+   if(owner==14) ownerTeam=2;
+  }
   if(ownerTeam == 0 || localTeam == 0) return "Unknown";
   return ownerTeam == localTeam ? "Friendly" : "Enemy";
  }
  bool AddHero(uint unit, uint localSlot) {
   uint owner=U(unit+OwnerSlotOffset);
-  string relation=Relation(owner,localSlot);
   byte[] code = Read(unit + 0x30, 4);
   Array.Reverse(code);
   foreach (byte c in code) if (!Char.IsLetterOrDigit((char)c) || c > 127) return false;
   string unitCode=System.Text.Encoding.ASCII.GetString(code);
   bool ward=IsObserverWard(unitCode) || IsSentryWard(unitCode);
   bool courier=IsCourier(unitCode);
+  string relation=Relation(owner,localSlot,courier);
   if(recordObjects && !ward && !courier && owner<12 && U((long)unit+HeroAttributesOffset)<0x10000){
    var coordinates=Read((long)unit+PositionOffset,8);
    float candidateX=BitConverter.ToSingle(coordinates,0), candidateY=BitConverter.ToSingle(coordinates,4);
@@ -355,18 +410,15 @@ class Overlay : Form {
   return code==SentryWardCode || code==MapSentryWardCode;
  }
  static bool IsCourier(string code) {
-  return code==AnimalCourierCode || code==CrowCourierCode;
+  return courierCodes.Contains(code);
  }
  static uint UnitCodeValue(string code) {
   return ((uint)code[0]<<24)|((uint)code[1]<<16)|((uint)code[2]<<8)|code[3];
  }
- static readonly uint[] knownNonHeroCodes={
-  UnitCodeValue(ObserverWardCode), UnitCodeValue(MapObserverWardCode),
-  UnitCodeValue(SentryWardCode), UnitCodeValue(MapSentryWardCode),
-  UnitCodeValue(AnimalCourierCode), UnitCodeValue(CrowCourierCode)
- };
+ static readonly System.Collections.Generic.HashSet<uint> knownNonHeroCodes=new System.Collections.Generic.HashSet<uint>(
+  courierCodes.Concat(new[]{ObserverWardCode,MapObserverWardCode,SentryWardCode,MapSentryWardCode}).Select(UnitCodeValue));
  static bool IsKnownNonHeroCode(uint code) {
-  return Array.IndexOf(knownNonHeroCodes,code)>=0;
+  return knownNonHeroCodes.Contains(code);
  }
  void CheckPrivateRegions(System.Collections.Generic.HashSet<uint> signatures,
                           System.Collections.Generic.HashSet<uint> seen,long moduleStart,long moduleEnd,Action<uint> visit) {
@@ -673,6 +725,17 @@ class Overlay : Form {
    scanReport+=Environment.NewLine+"Additional private-memory candidates: "+(markers.Count-initial);
   }
  }
+ static int[] LoadLayout(string settings) {
+  int[] values=File.Exists(settings)
+   ? Array.ConvertAll(File.ReadAllText(settings).Split((char[])null,StringSplitOptions.RemoveEmptyEntries),int.Parse)
+   : new[]{-7424,-7424,7424,7424};
+  if(values.Length==4) values=new[]{27,819,326,248,values[0],values[1],values[2],values[3],ReferenceWidth,ReferenceHeight};
+  if(values.Length==8) values=values.Concat(new[]{ReferenceWidth,ReferenceHeight}).ToArray();
+  if(values.Length!=10 || values[2]<=0 || values[3]<=0 || values[6]<=values[4] ||
+     values[7]<=values[5] || values[8]<=0 || values[9]<=0)
+   throw new FormatException("Expected: minX minY maxX maxY or left top width height minX minY maxX maxY [referenceWidth referenceHeight].");
+  return values;
+ }
  [STAThread]
  static void Main(string[] args) {
   string directory=AppDomain.CurrentDomain.BaseDirectory;
@@ -683,11 +746,7 @@ class Overlay : Form {
     Process.Start(new ProcessStartInfo(Application.ExecutablePath){Verb="runas",Arguments=check ? "--check" : "",UseShellExecute=true});
     return;
    }
-   string[] values=File.ReadAllText(settings).Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
-   int[] layout=Array.ConvertAll(values,int.Parse);
-   if((layout.Length!=8 && layout.Length!=10) || layout[2]<=0 || layout[3]<=0 ||
-      layout[6]<=layout[4] || layout[7]<=layout[5] || (layout.Length==10 && (layout[8]<=0 || layout[9]<=0)))
-    throw new FormatException("Expected: left top width height minX minY maxX maxY [referenceWidth referenceHeight].");
+   int[] layout=LoadLayout(settings);
    try {
     if(!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
    } catch(EntryPointNotFoundException) { SetProcessDPIAware(); }
@@ -706,10 +765,23 @@ class Overlay : Form {
      tray.Icon=SystemIcons.Application;
      tray.Text="War3 Friendly Overlay";
      tray.ContextMenuStrip=new ContextMenuStrip();
+     var borderless=new ToolStripMenuItem("Borderless fullscreen");
+     borderless.Click+=delegate {
+      if(IsWindow(overlay.borderlessWindow)){
+       overlay.RestoreWindowFrame();
+       borderless.Checked=false;
+      } else {
+       borderless.Checked=overlay.SetBorderless();
+       if(!borderless.Checked) tray.ShowBalloonTip(4000,"War3 Friendly Overlay",
+        "War3 may already fill the screen. To change modes, first restore a normal War3 window using the platform's windowed option.",ToolTipIcon.Info);
+      }
+     };
+     tray.ContextMenuStrip.Items.Add(borderless);
      tray.ContextMenuStrip.Items.Add("Exit",null,delegate {overlay.Close();});
      tray.Visible=true;
 
-     overlay.RunLive();
+     try { overlay.RunLive(); }
+     finally { overlay.RestoreWindowFrame(); }
     }
    }
   } catch(Exception e){MessageBox.Show(e.Message,"War3 Friendly Overlay");}
