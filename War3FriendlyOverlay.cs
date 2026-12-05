@@ -13,6 +13,7 @@ class Overlay : Form {
  readonly Timer timer = new Timer();
  volatile Tuple<string,float,float,string,uint,HeroStats>[] displayedMarkers = new Tuple<string,float,float,string,uint,HeroStats>[0];
  Tuple<string,float,float,string,uint,HeroStats>[] paintedMarkers;
+ readonly System.Collections.Generic.Dictionary<string,Bitmap> heroIcons = new System.Collections.Generic.Dictionary<string,Bitmap>(StringComparer.Ordinal);
  const float LowEnemyHealth=300f;
  const uint BlinkHalfPeriodMs=350;
  readonly Stopwatch blinkClock=Stopwatch.StartNew();
@@ -58,6 +59,13 @@ class Overlay : Form {
  DateTime lastMarkerUpdate;
  public Overlay(int[] layout) {
   this.layout=layout;
+  string iconDirectory=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"hero-icons");
+  if(Directory.Exists(iconDirectory)) foreach(string file in Directory.GetFiles(iconDirectory,"*.png")) {
+   try { using(var image=Image.FromFile(file)) heroIcons[Path.GetFileNameWithoutExtension(file)]=new Bitmap(image); }
+   catch(ArgumentException) { }
+   catch(IOException) { }
+   catch(OutOfMemoryException) { }
+  }
   FormBorderStyle=FormBorderStyle.None;
   BackColor=Color.Magenta;
   TransparencyKey=BackColor;
@@ -295,9 +303,22 @@ class Overlay : Form {
    if(friendly){
     e.Graphics.FillEllipse(Brushes.Lime,x-3,y-3,6,6);
    } else if(marker.Item4=="Enemy" && (blinkVisible || !IsLowHealthEnemy(marker))){
-    DrawMapLabel(e.Graphics,marker.Item5.ToString(),x,y,Color.Red);
+    Bitmap icon;
+    if(heroIcons.TryGetValue(marker.Item1,out icon)) {
+     var bounds=new Rectangle((int)x-8,(int)y-8,16,16);
+     e.Graphics.DrawImage(icon,bounds);
+     e.Graphics.DrawRectangle(Pens.Red,bounds);
+    } else DrawMapLabel(e.Graphics,marker.Item5.ToString(),x,y,Color.Red);
    }
   }
+ }
+ protected override void Dispose(bool disposing) {
+  if(disposing) {
+   timer.Dispose();
+   foreach(var icon in heroIcons.Values) icon.Dispose();
+   heroIcons.Clear();
+  }
+  base.Dispose(disposing);
  }
  void DrawMapLabel(Graphics graphics,string text,float x,float y,Color color) {
   var bounds=new Rectangle((int)x-10,(int)y-7,20,14);

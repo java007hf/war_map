@@ -1,0 +1,922 @@
+{
+  "map": "C:\\Program Files\\Warcraft III Frozen Throne\\YY\\maps\\ylbattle\\3e7eae8fbfb3a9b475e1b8aa0413c5fc.w3x",
+  "heroes": {
+    "Ecen": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNKeeperOfTheGrove.blp",
+      "name": "半神人"
+    },
+    "Edem": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDemonHunter.blp",
+      "name": "恶魔猎手"
+    },
+    "Edmm": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNMetamorphosis.blp",
+      "name": "恶魔猎手"
+    },
+    "Eevi": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNEvilIllidan.blp",
+      "name": "恶魔猎手"
+    },
+    "Eevm": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNMetamorphosis.blp",
+      "name": "恶魔猎手"
+    },
+    "Efur": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFurion.blp",
+      "name": "丛林守护者"
+    },
+    "Eidm": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDemonHunter.blp",
+      "name": "恶魔猎手"
+    },
+    "Eill": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDemonHunter.blp",
+      "name": "恶魔猎手"
+    },
+    "Eilm": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDemonHunter.blp",
+      "name": "恶魔猎手"
+    },
+    "Ekee": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNKeeperOfTheGrove.blp",
+      "name": "丛林守护者"
+    },
+    "Ekgg": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNKeeperGhostBlue.blp",
+      "name": "丛林守护者"
+    },
+    "Emfr": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFurion.blp",
+      "name": "丛林守护者"
+    },
+    "Emns": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFurion.blp",
+      "name": "丛林守护者"
+    },
+    "Emoo": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPriestessOfTheMoon.blp",
+      "name": "月之女祭司"
+    },
+    "Etyr": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPriestessOfTheMoon.blp",
+      "name": "月之女祭司"
+    },
+    "Ewar": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroWarden.blp",
+      "name": "守望者"
+    },
+    "Ewrd": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNWarden2.blp",
+      "name": "守望者"
+    },
+    "H000": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroWarden.blp",
+      "name": "幻影刺客"
+    },
+    "H001": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNShaman.blp",
+      "name": "嗜血狂魔"
+    },
+    "H002": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNAvengingWatcher.blp",
+      "name": "复仇之魂"
+    },
+    "H003": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFurbolgTracker.blp",
+      "name": "熊战士"
+    },
+    "H004": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroTinker.blp",
+      "name": "地精修补匠"
+    },
+    "H005": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTauren.blp",
+      "name": "撼地神牛"
+    },
+    "H006": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNVoidWalker.blp",
+      "name": "祸乱之源"
+    },
+    "H007": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNRifleman.blp",
+      "name": "矮人狙击手"
+    },
+    "H008": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNShadowHunter.blp",
+      "name": "暗影萨满"
+    },
+    "H009": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPandarenBrewmaster.blp",
+      "name": "熊猫酒仙"
+    },
+    "H00A": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNChaosGrom.blp",
+      "name": "斧王"
+    },
+    "H00B": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNDryad.blp",
+      "name": "魅惑魔女"
+    },
+    "H00C": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFurion.blp",
+      "name": "先知"
+    },
+    "H00D": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNOgreMagi.blp",
+      "name": "食人魔魔法师"
+    },
+    "H00E": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNAvatar.blp",
+      "name": "奥林匹斯之王"
+    },
+    "H00F": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTheCaptain.blp",
+      "name": "龙骑士"
+    },
+    "H00G": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNLichVersion2.blp",
+      "name": "巫妖"
+    },
+    "H00H": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNKeeperGhostBlue.blp",
+      "name": "受折磨的灵魂"
+    },
+    "H00I": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSpell_Shadow_SummonVoidWalker.blp",
+      "name": "谜团"
+    },
+    "H00J": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNJaina.blp",
+      "name": "水晶室女"
+    },
+    "H00K": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHellScream.blp",
+      "name": "幻影长矛手"
+    },
+    "H00L": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNShade.blp",
+      "name": "影魔"
+    },
+    "H00M": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSeaGiantGreen.blp",
+      "name": "潮汐猎人"
+    },
+    "H00N": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNEvilIllidan.blp",
+      "name": "灵魂守卫"
+    },
+    "H00O": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDemonHunter.blp",
+      "name": "敌法师"
+    },
+    "H00P": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroFarseer.blp",
+      "name": "圣骑士"
+    },
+    "H00Q": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDeathKnight.blp",
+      "name": "地狱领主"
+    },
+    "H00R": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTichondrius.blp",
+      "name": "暗夜魔王"
+    },
+    "H00S": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNMountainGiant.blp",
+      "name": "山岭巨人"
+    },
+    "H00T": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroArchMage.blp",
+      "name": "光之守卫"
+    },
+    "H00U": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBansheeRanger.blp",
+      "name": "卓尔游侠"
+    },
+    "H00V": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNChaosBlademaster.blp",
+      "name": "主宰"
+    },
+    "H00W": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNNerubianQueen.blp",
+      "name": "地穴编织者"
+    },
+    "H00X": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTreant.blp",
+      "name": "树精卫士"
+    },
+    "H00Y": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNArthas.blp",
+      "name": "全能骑士"
+    },
+    "H00Z": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNakama.blp",
+      "name": "赏金猎人"
+    },
+    "H010": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroBloodElfPrince.blp",
+      "name": "祈求者"
+    },
+    "H011": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroTaurenChieftain.blp",
+      "name": "牛头人酋长"
+    },
+    "H012": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHydralisk.blp",
+      "name": "剧毒术士"
+    },
+    "H013": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNNetherDragon.blp",
+      "name": "冥界亚龙"
+    },
+    "H014": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFacelessOne.blp",
+      "name": "虚空假面"
+    },
+    "H015": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSeaWitch.blp",
+      "name": "娜迦海妖"
+    },
+    "H016": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSatyrTrickster.blp",
+      "name": "隐形刺客"
+    },
+    "H017": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSkeletonArcher.blp",
+      "name": "骷髅王"
+    },
+    "H018": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNLion.BLP",
+      "name": "恶魔巫师"
+    },
+    "H019": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNDoomGuard.blp",
+      "name": "末日使者"
+    },
+    "H01A": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBlueDemoness.blp",
+      "name": "痛苦女王"
+    },
+    "H01B": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBlueMagnataur.blp",
+      "name": "半人猛犸"
+    },
+    "H01C": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSpiritWyvern.blp",
+      "name": "死灵飞龙"
+    },
+    "H01D": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBanshee.blp",
+      "name": "死亡先知"
+    },
+    "H01E": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNNagaMyrmidon.blp",
+      "name": "鱼人守卫"
+    },
+    "H01F": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNRevenant.blp",
+      "name": "闪电幽魂"
+    },
+    "H01G": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSkeletonMage.blp",
+      "name": "骷髅射手"
+    },
+    "H01H": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHuntress.blp",
+      "name": "月之骑士"
+    },
+    "H01I": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNWitchDoctor.blp",
+      "name": "巫医"
+    },
+    "H01J": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNvengeanceincarnate.blp",
+      "name": "幽鬼"
+    },
+    "H01K": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNChimaera.blp",
+      "name": "双头龙"
+    },
+    "H01L": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGuldan.blp",
+      "name": "术士"
+    },
+    "H01M": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNAssassin.blp",
+      "name": "圣堂刺客"
+    },
+    "H01N": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPhoenix.blp",
+      "name": "凤凰"
+    },
+    "H01O": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNArchimonde.blp",
+      "name": "暗影恶魔"
+    },
+    "H01P": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTuskaarBrown.blp",
+      "name": "巨牙海民"
+    },
+    "H01Q": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNThrall.blp",
+      "name": "干扰者"
+    },
+    "H01R": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGarithos.blp",
+      "name": "军团指挥官"
+    },
+    "H01S": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFlyingMachine.blp",
+      "name": "矮人直升机"
+    },
+    "H01T": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNMedivh.blp",
+      "name": "大魔导师"
+    },
+    "H01U": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNJunkGolem.blp",
+      "name": "地精撕裂者"
+    },
+    "H01V": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGoblinSapper.blp",
+      "name": "地精工程师"
+    },
+    "H01W": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNCentaurKhan.blp",
+      "name": "半人马酋长"
+    },
+    "H01X": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPugna.BLP",
+      "name": "湮灭法师"
+    },
+    "H01Y": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFelGuardBlue.blp",
+      "name": "流浪剑客"
+    },
+    "H01Z": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNRazorback.blp",
+      "name": "刚背兽"
+    },
+    "H020": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNNagaSeaWitch.blp",
+      "name": "蛇发女妖"
+    },
+    "H021": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSorceress.blp",
+      "name": "秀逗魔导士"
+    },
+    "H022": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBeastMaster.blp",
+      "name": "兽王"
+    },
+    "H023": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNKoboldGeomancer.blp",
+      "name": "地卜师"
+    },
+    "H024": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNDranaiMage.blp",
+      "name": "黑暗贤者"
+    },
+    "H025": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeadHunterBerserker.blp",
+      "name": "神灵武士"
+    },
+    "H026": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNZombie.blp",
+      "name": "不朽尸王"
+    },
+    "H027": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNStorm.blp",
+      "name": "风暴之灵"
+    },
+    "H028": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNClockWerkGoblin.blp",
+      "name": "发条地精"
+    },
+    "H029": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNProudmoore.blp",
+      "name": "舰队统帅"
+    },
+    "H02A": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNMurgulShadowCaster.blp",
+      "name": "鱼人夜行者"
+    },
+    "H02B": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNDragonHawk.blp",
+      "name": "天怒法师"
+    },
+    "H02C": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNForestTroll.blp",
+      "name": "巨魔战将"
+    },
+    "H02D": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNDruidOfTheClaw.blp",
+      "name": "德鲁伊"
+    },
+    "H02E": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSpellBreaker.blp",
+      "name": "沉默术士"
+    },
+    "H02F": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroAlchemist.blp",
+      "name": "炼金术士"
+    },
+    "H02G": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPriestessOfTheMoon.blp",
+      "name": "月之女祭司"
+    },
+    "H02H": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNDarkTrollShadowPriest.blp",
+      "name": "暗影牧师"
+    },
+    "H02I": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPitLord.blp",
+      "name": "深渊领主"
+    },
+    "H02J": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFaerieDragon.blp",
+      "name": "仙女龙"
+    },
+    "H02K": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSylvanusWindrunner.blp",
+      "name": "风行者"
+    },
+    "H02L": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNIcyGhost.blp",
+      "name": "远古冰魄"
+    },
+    "H02M": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFireBrewmaster.blp",
+      "name": "灰烬之灵"
+    },
+    "H02N": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFrostWyrm.blp",
+      "name": "寒冬飞龙"
+    },
+    "H02O": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPriest.blp",
+      "name": "神谕者"
+    },
+    "H02P": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGnollWarden.blp",
+      "name": "弧光守望者"
+    },
+    "H02Q": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNEarthBrewmaster.blp",
+      "name": "大地之灵"
+    },
+    "H02R": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSeaElemental.blp",
+      "name": "变体精灵"
+    },
+    "H02S": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSpiritWalker.blp",
+      "name": "裂魂人"
+    },
+    "H02T": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTrollBatRider.blp",
+      "name": "蝙蝠骑士"
+    },
+    "H02U": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNWispHero.blp",
+      "name": "守护精灵"
+    },
+    "H02V": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNArachnathidGreen.blp",
+      "name": "沙王"
+    },
+    "H02W": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSpiderBlack.blp",
+      "name": "育母蜘蛛"
+    },
+    "H02X": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNKiljaedin.blp",
+      "name": "狼人"
+    },
+    "H02Y": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroCryptLord.blp",
+      "name": "地穴刺客"
+    },
+    "H02Z": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNChaosWarlord.blp",
+      "name": "混沌骑士"
+    },
+    "H030": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGhostOfKelThuzad.blp",
+      "name": "死灵法师"
+    },
+    "H031": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNAbomination.blp",
+      "name": "屠夫"
+    },
+    "H032": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNDestroyer.blp",
+      "name": "黑曜毁灭者"
+    },
+    "H033": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGhoul.blp",
+      "name": "噬魂鬼"
+    },
+    "H099": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGnollWarden.blp",
+      "name": "弧光守望者"
+    },
+    "H0YZ": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBlackDragon.blp",
+      "name": "龙骑士"
+    },
+    "H0ZA": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTichondrius.blp",
+      "name": "暗夜魔王"
+    },
+    "H0ZB": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNMetamorphosis.blp",
+      "name": "灵魂守卫"
+    },
+    "H0ZC": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTrollBatRider.blp",
+      "name": "蝙蝠骑士"
+    },
+    "H0ZD": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFelGuardBlue.blp",
+      "name": "流浪剑客"
+    },
+    "H0ZE": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBearForm.blp",
+      "name": "德鲁伊"
+    },
+    "H0ZF": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBearForm.blp",
+      "name": "德鲁伊"
+    },
+    "H0ZG": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBearForm.blp",
+      "name": "德鲁伊"
+    },
+    "H0ZH": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGhostMage.blp",
+      "name": "光之守卫"
+    },
+    "H0ZI": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGhostMage.blp",
+      "name": "光之守卫"
+    },
+    "H0ZJ": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGhostMage.blp",
+      "name": "光之守卫"
+    },
+    "H0ZK": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFleshGolem.blp",
+      "name": "血肉傀儡"
+    },
+    "H0ZL": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNDireWolf.blp",
+      "name": "狼人"
+    },
+    "H0ZM": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFrostWyrm.blp",
+      "name": "寒冬飞龙"
+    },
+    "H0ZN": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFrostWyrm.blp",
+      "name": "寒冬飞龙"
+    },
+    "H0ZO": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFrostWyrm.blp",
+      "name": "寒冬飞龙"
+    },
+    "H0ZP": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNFrostWyrm.blp",
+      "name": "寒冬飞龙"
+    },
+    "H0ZQ": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNForestTroll.blp",
+      "name": "巨魔战将"
+    },
+    "H0ZR": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNForestTroll.blp",
+      "name": "巨魔战将"
+    },
+    "H0ZS": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNForestTroll.blp",
+      "name": "巨魔战将"
+    },
+    "H0ZT": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNForestTroll.blp",
+      "name": "巨魔战将"
+    },
+    "H0ZU": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNAzureDragon.blp",
+      "name": "龙骑士"
+    },
+    "H0ZV": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGreenDragon.blp",
+      "name": "龙骑士"
+    },
+    "H0ZW": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNRedDragon.blp",
+      "name": "龙骑士"
+    },
+    "H0ZX": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGnollWarden.blp",
+      "name": "弧光守望者"
+    },
+    "H0ZY": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNKoboldGeomancer.blp",
+      "name": "地卜师"
+    },
+    "H0ZZ": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNWisp.blp",
+      "name": ","
+    },
+    "Hamg": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroArchMage.blp",
+      "name": "大魔法师"
+    },
+    "Hant": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroArchMage.blp",
+      "name": "大魔法师"
+    },
+    "Hapm": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroPaladin.blp",
+      "name": "圣骑士"
+    },
+    "Harf": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNArthas.blp",
+      "name": "圣骑士"
+    },
+    "Hart": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNArthas.blp",
+      "name": "圣骑士"
+    },
+    "Hblm": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroBloodElfPrince.blp",
+      "name": "血魔法师"
+    },
+    "Hdgo": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroPaladin.blp",
+      "name": "圣骑士"
+    },
+    "Hgam": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGhostMage.blp",
+      "name": "幽灵大魔法师"
+    },
+    "Hhkl": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroPaladin.blp",
+      "name": "圣骑士"
+    },
+    "Hjai": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNJaina.blp",
+      "name": "大魔法师"
+    },
+    "Hkal": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBloodMage2.blp",
+      "name": "血魔法师"
+    },
+    "Hlgr": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGarithos.blp",
+      "name": "黑暗骑士"
+    },
+    "Hmbr": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroMountainKing.blp",
+      "name": "山丘之王"
+    },
+    "Hmgd": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroPaladin.blp",
+      "name": "圣骑士"
+    },
+    "Hmkg": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroMountainKing.blp",
+      "name": "山丘之王"
+    },
+    "Hpal": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroPaladin.blp",
+      "name": "圣骑士"
+    },
+    "Hpb1": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroPaladin.blp",
+      "name": "圣骑士"
+    },
+    "Hpb2": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroPaladin.blp",
+      "name": "圣骑士"
+    },
+    "Huth": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroPaladin.blp",
+      "name": "圣骑士"
+    },
+    "Hvsh": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNNagaSeaWitch.blp",
+      "name": "娜迦女海巫"
+    },
+    "Hvwd": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNSylvanusWindrunner.blp",
+      "name": "游侠"
+    },
+    "Naka": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNDranaiAkama.blp",
+      "name": "贤者"
+    },
+    "Nal2": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroAlchemist.blp",
+      "name": "炼金术士"
+    },
+    "Nal3": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroAlchemist.blp",
+      "name": "炼金术士"
+    },
+    "Nalc": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroAlchemist.blp",
+      "name": "炼金术士"
+    },
+    "Nalm": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroAlchemist.blp",
+      "name": "炼金术士"
+    },
+    "Nbbc": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNChaosBlademaster.blp",
+      "name": "剑圣"
+    },
+    "Nbrn": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBansheeRanger.blp",
+      "name": "黑暗游侠"
+    },
+    "Nbst": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBeastMaster.blp",
+      "name": "驯兽师"
+    },
+    "Nfir": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroAvatarOfFlame.blp",
+      "name": "火焰巨魔"
+    },
+    "Nkjx": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNKiljaedin.blp",
+      "name": "巫师"
+    },
+    "Nklj": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNKiljaedin.blp",
+      "name": "巫师"
+    },
+    "Nmag": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPitLord.blp",
+      "name": "深渊魔王"
+    },
+    "Nman": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNMannoroth.blp",
+      "name": "深渊魔王"
+    },
+    "Nngs": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNNagaSeaWitch.blp",
+      "name": "娜迦女海巫"
+    },
+    "Npbm": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPandarenBrewmaster.blp",
+      "name": "熊猫酒仙"
+    },
+    "Npld": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPitLord.blp",
+      "name": "深渊魔王"
+    },
+    "Nplh": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPitLord.blp",
+      "name": "深渊魔王"
+    },
+    "Nrob": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroTinker.blp",
+      "name": "修补匠"
+    },
+    "Nsjs": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNPandarenBrewmaster.blp",
+      "name": "熊猫酒仙"
+    },
+    "Ntin": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroTinker.blp",
+      "name": "修补匠"
+    },
+    "Obla": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroBlademaster.blp",
+      "name": "剑圣"
+    },
+    "Ocb2": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroTaurenChieftain.blp",
+      "name": "牛头人酋长"
+    },
+    "Ocbh": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroTaurenChieftain.blp",
+      "name": "牛头人酋长"
+    },
+    "Odrt": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroFarseer.blp",
+      "name": "先知"
+    },
+    "Ofar": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroFarseer.blp",
+      "name": "先知"
+    },
+    "Ogld": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNGuldan.blp",
+      "name": "巫师"
+    },
+    "Ogrh": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHellScream.blp",
+      "name": "剑圣"
+    },
+    "Opgh": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNChaosGrom.blp",
+      "name": "剑圣"
+    },
+    "Orex": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBeastmaster.blp",
+      "name": "驯兽师"
+    },
+    "Orkn": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNShadowHunter.blp",
+      "name": "暗影猎手"
+    },
+    "Osam": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroBlademaster.blp",
+      "name": "剑圣"
+    },
+    "Oshd": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNShadowHunter.blp",
+      "name": "暗影猎手"
+    },
+    "Otcc": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroTaurenChieftain.blp",
+      "name": "牛头人酋长"
+    },
+    "Otch": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroTaurenChieftain.blp",
+      "name": "牛头人酋长"
+    },
+    "Othr": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNThrall.blp",
+      "name": "先知"
+    },
+    "Uanb": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroCryptLord.blp",
+      "name": "地穴领主"
+    },
+    "Ubal": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTichondrius.blp",
+      "name": "恐惧魔王"
+    },
+    "Uclc": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNLichVersion2.blp",
+      "name": "巫妖"
+    },
+    "Ucrl": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroCryptLord.blp",
+      "name": "地穴领主"
+    },
+    "Udea": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDeathKnight.blp",
+      "name": "死亡骑士"
+    },
+    "Udre": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDreadLord.blp",
+      "name": "恐惧魔王"
+    },
+    "Udth": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDreadlord.blp",
+      "name": "恐惧魔王"
+    },
+    "Uear": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDeathKnight.blp",
+      "name": "死亡骑士"
+    },
+    "Uktl": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNLichVersion2.blp",
+      "name": "巫妖"
+    },
+    "Ulic": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNLichVersion2.blp",
+      "name": "巫妖"
+    },
+    "Umal": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDreadlord.blp",
+      "name": "恐惧魔王"
+    },
+    "Usyl": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNBansheeRanger.blp",
+      "name": "黑暗游侠"
+    },
+    "Utic": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNTichondrius.blp",
+      "name": "恐惧魔王"
+    },
+    "Uvar": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDreadlord.blp",
+      "name": "恐惧魔王"
+    },
+    "Uvng": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNHeroDreadlord.blp",
+      "name": "恐惧魔王"
+    },
+    "Uwar": {
+      "icon": "ReplaceableTextures\\CommandButtons\\BTNArchimonde.blp",
+      "name": "巫师"
+    }
+  },
+  "missing": []
+}
