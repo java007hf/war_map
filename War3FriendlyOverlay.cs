@@ -283,8 +283,8 @@ class Overlay : Form {
    float y=map.Top+(layout[7]-marker.Item3)*map.Height/(layout[7]-layout[5]);
    if(x<map.Left || x>map.Right || y<map.Top || y>map.Bottom)continue;
    if(IsObserverWard(marker.Item1)){
-    if(marker.Item4!="Self")
-     e.Graphics.FillEllipse(marker.Item4=="Enemy" ? Brushes.Red : Brushes.GreenYellow,x-2,y-2,4,4);
+    if(marker.Item4=="Enemy")
+     e.Graphics.FillEllipse(Brushes.Red,x-2,y-2,4,4);
     continue;
    }
    if(IsSentryWard(marker.Item1)){
