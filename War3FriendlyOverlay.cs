@@ -12,10 +12,19 @@ class Overlay : Form {
  readonly System.Collections.Generic.List<Tuple<string,float,float,string,uint,HeroStats>> markers = new System.Collections.Generic.List<Tuple<string,float,float,string,uint,HeroStats>>();
  readonly Timer timer = new Timer();
  volatile Tuple<string,float,float,string,uint,HeroStats>[] displayedMarkers = new Tuple<string,float,float,string,uint,HeroStats>[0];
+ Tuple<string,float,float,string,uint,HeroStats>[] paintedMarkers;
  readonly int[] layout;
- readonly System.Collections.Generic.HashSet<uint> trackedWards = new System.Collections.Generic.HashSet<uint>();
+ const int PaintMargin=12;
+ Size mapSize;
+ IntPtr gameWindow;
+ bool gameWasForeground, gameWasFullscreen;
+ readonly System.Collections.Generic.HashSet<uint> trackedNonHeroes = new System.Collections.Generic.HashSet<uint>();
  const string ObserverWardCode = "o033";
+ const string MapObserverWardCode = "o004";
+ const string AnimalCourierCode = "n0KZ";
+ const string CrowCourierCode = "e01H";
  const string SentryWardCode = "o034";
+ const string MapSentryWardCode = "oeye";
  readonly System.Collections.Generic.HashSet<uint> trackedUnits = new System.Collections.Generic.HashSet<uint>();
  readonly System.Collections.Generic.HashSet<uint> trackedSignatures = new System.Collections.Generic.HashSet<uint>();
  int trackedProcess;
@@ -39,12 +48,16 @@ class Overlay : Form {
   TopMost=true;
   ShowInTaskbar=false;
   StartPosition=FormStartPosition.Manual;
-  Bounds=SystemInformation.VirtualScreen;
   DoubleBuffered=true;
   timer.Interval=50;
   timer.Tick+=delegate {
-   KeepAboveWar3();
-   Invalidate();
+   var previousSize=mapSize;
+   mapSize=UpdateGameWindow();
+   var current=displayedMarkers;
+   if(previousSize!=mapSize || paintedMarkers!=current){
+    paintedMarkers=current;
+    Invalidate();
+   }
   };
  }
  void RunLive() {
@@ -54,8 +67,8 @@ class Overlay : Form {
     do {
      clock.Restart();
      RefreshMarkers(false);
-     displayedMarkers=markers.ToArray();
-    } while(!stop.WaitOne(Math.Max(0,50-(int)clock.ElapsedMilliseconds)));
+     if(!SameVisualMarkers()) displayedMarkers=markers.ToArray();
+    } while(!stop.WaitOne(Math.Max(25,100-(int)clock.ElapsedMilliseconds)));
    });
    sampler.IsBackground=true;
    sampler.Name="War3 position sampler";
@@ -70,64 +83,151 @@ class Overlay : Form {
    }
   }
  }
+ bool SameVisualMarkers() {
+  var previous=displayedMarkers;
+  if(previous.Length!=markers.Count) return false;
+  for(int i=0;i<previous.Length;i++){
+   var a=previous[i];
+   var b=markers[i];
+   if(a.Item1!=b.Item1 || a.Item2!=b.Item2 || a.Item3!=b.Item3 ||
+      a.Item4!=b.Item4 || a.Item5!=b.Item5 ||
+      a.Item6.Item6!=b.Item6.Item6 || a.Item6.Item7!=b.Item6.Item7) return false;
+  }
+  return true;
+ }
  protected override bool ShowWithoutActivation { get {return true;} }
  static readonly IntPtr HwndTopMost = new IntPtr(-1);
+ static readonly IntPtr HwndNoTopMost = new IntPtr(-2);
  const uint SwpNoSize = 0x0001;
  const uint SwpNoMove = 0x0002;
  const uint SwpNoActivate = 0x0010;
+ const uint GwHwndPrev = 3;
+ [StructLayout(LayoutKind.Sequential)]
+ struct NativeRect { public int Left, Top, Right, Bottom; }
+ [StructLayout(LayoutKind.Sequential)]
+ struct NativePoint { public int X, Y; }
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window,uint command);
  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint processId);
  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
+ [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window,out NativeRect rect);
+ [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window,ref NativePoint point);
+ [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+ [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
+ [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+ [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
- void KeepAboveWar3() {
-  if(!IsHandleCreated || !Visible) return;
+ Size UpdateGameWindow() {
+  if(!IsHandleCreated || !Visible) return Size.Empty;
   IntPtr foreground=GetForegroundWindow();
-  if(foreground==IntPtr.Zero || foreground==Handle) return;
-
-  uint processId;
-  if(GetWindowThreadProcessId(foreground,out processId)==0) return;
-  try {
-   using(var process=Process.GetProcessById((int)processId)) {
-    if(!IsWar3Process(process.ProcessName)) return;
-   }
-  } catch(ArgumentException) {
-   return;
-  } catch(InvalidOperationException) {
-   return;
+  IntPtr window=foreground;
+  if(window==IntPtr.Zero || (window!=gameWindow && !IsGameWindow(window))){
+   window=gameWindow;
+   if(!IsWindow(window)) window=FindGameWindow();
+  }
+  if(window==IntPtr.Zero){
+   gameWindow=IntPtr.Zero;
+   gameWasForeground=false;
+   gameWasFullscreen=false;
+   return Size.Empty;
   }
 
-  SetWindowPos(Handle,HwndTopMost,0,0,0,0,SwpNoSize|SwpNoMove|SwpNoActivate);
+  int clientWidth, clientHeight;
+  var origin=new NativePoint();
+  bool fullscreen=false;
+  if(IsIconic(window)){
+   var screen=Screen.FromHandle(window).Bounds;
+   origin.X=screen.X;
+   origin.Y=screen.Y;
+   clientWidth=screen.Width;
+   clientHeight=screen.Height;
+  } else {
+   NativeRect client;
+   if(!GetClientRect(window,out client) || !ClientToScreen(window,ref origin)) return Size.Empty;
+   clientWidth=client.Right-client.Left;
+   clientHeight=client.Bottom-client.Top;
+   var screen=Screen.FromHandle(window).Bounds;
+   fullscreen=new Rectangle(origin.X,origin.Y,clientWidth,clientHeight).Contains(screen);
+  }
+  if(clientWidth<=0 || clientHeight<=0) return Size.Empty;
+  double scaleX=(double)clientWidth/(layout.Length==10 ? layout[8] : 1920);
+  double scaleY=(double)clientHeight/(layout.Length==10 ? layout[9] : 1080);
+  int left=(int)Math.Round(layout[0]*scaleX), top=(int)Math.Round(layout[1]*scaleY);
+  int width=Math.Max(1,(int)Math.Round(layout[2]*scaleX));
+  int height=Math.Max(1,(int)Math.Round(layout[3]*scaleY));
+  bool gameIsForeground=window==foreground;
+  bool raise=gameIsForeground &&
+    (!gameWasForeground || window!=gameWindow || (fullscreen && !gameWasFullscreen) || IsAboveOverlay(window));
+  if(raise) SetWindowPos(Handle,HwndNoTopMost,0,0,0,0,SwpNoActivate|SwpNoMove|SwpNoSize);
+  if(!SetWindowPos(Handle,HwndTopMost,origin.X+left-PaintMargin,origin.Y+top-PaintMargin,
+    width+2*PaintMargin,height+2*PaintMargin,SwpNoActivate)) return Size.Empty;
+  gameWindow=window;
+  gameWasForeground=gameIsForeground;
+  gameWasFullscreen=fullscreen;
+  if(raise) Invalidate();
+  return new Size(width,height);
+ }
+ bool IsAboveOverlay(IntPtr game) {
+  for(IntPtr window=GetWindow(Handle,GwHwndPrev);window!=IntPtr.Zero;window=GetWindow(window,GwHwndPrev)){
+   if(window==game) return true;
+  }
+  return false;
+ }
+ static bool IsGameWindow(IntPtr window) {
+  uint processId;
+  if(GetWindowThreadProcessId(window,out processId)==0) return false;
+  try {
+   using(var process=Process.GetProcessById((int)processId)) return IsWar3Process(process.ProcessName);
+  } catch(ArgumentException) {
+   return false;
+  } catch(InvalidOperationException) {
+   return false;
+  }
+ }
+ static IntPtr FindGameWindow() {
+  IntPtr window=IntPtr.Zero;
+  foreach(var game in Process.GetProcessesByName("War3").Concat(Process.GetProcessesByName("16_war3"))) using(game) {
+   if(window==IntPtr.Zero) window=game.MainWindowHandle;
+  }
+  return window;
  }
  protected override CreateParams CreateParams {
   get { var p=base.CreateParams; p.ExStyle|=0x08000000|0x20|0x80; return p; }
  }
  protected override void OnPaint(PaintEventArgs e) {
   base.OnPaint(e);
-  float mapLeft = layout[0] - Left;
-  float mapTop = layout[1] - Top;
-  e.Graphics.DrawRectangle(Pens.Cyan, mapLeft, mapTop, layout[2], layout[3]);
+  if(mapSize.IsEmpty) return;
+  var map=new Rectangle(PaintMargin,PaintMargin,mapSize.Width,mapSize.Height);
+  e.Graphics.DrawRectangle(Pens.Cyan,map);
   foreach(var marker in displayedMarkers) {
    if(marker.Item6.Item6 || marker.Item6.Item7) continue;
-   float x=layout[0]-Left+(marker.Item2-layout[4])*layout[2]/(layout[6]-layout[4]);
-   float y=layout[1]-Top+(layout[7]-marker.Item3)*layout[3]/(layout[7]-layout[5]);
-   if(x<layout[0]-Left || x>layout[0]-Left+layout[2] || y<layout[1]-Top || y>layout[1]-Top+layout[3])continue;
-   if(marker.Item1==ObserverWardCode){
+   float x=map.Left+(marker.Item2-layout[4])*map.Width/(layout[6]-layout[4]);
+   float y=map.Top+(layout[7]-marker.Item3)*map.Height/(layout[7]-layout[5]);
+   if(x<map.Left || x>map.Right || y<map.Top || y>map.Bottom)continue;
+   if(IsObserverWard(marker.Item1)){
     e.Graphics.FillEllipse(Brushes.GreenYellow,x-2,y-2,4,4);
     continue;
    }
-   if(marker.Item1==SentryWardCode){
-    e.Graphics.DrawEllipse(Pens.DeepSkyBlue,x-5,y-5,10,10);
+   if(IsSentryWard(marker.Item1)){
+    DrawMapLabel(e.Graphics,"G",x,y,Color.DeepSkyBlue);
     continue;
    }
    bool friendly=marker.Item4=="Self" || marker.Item4=="Friendly";
+   if(IsCourier(marker.Item1)){
+    DrawMapLabel(e.Graphics,"$",x,y,friendly ? Color.Lime : Color.Red);
+    continue;
+   }
    if(friendly){
     e.Graphics.FillEllipse(Brushes.Lime,x-3,y-3,6,6);
    } else if(marker.Item4=="Enemy"){
-    var labelBounds=new Rectangle((int)x-10,(int)y-7,20,14);
-    TextRenderer.DrawText(e.Graphics,marker.Item5.ToString(),Font,labelBounds,Color.Red,
-      TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+    DrawMapLabel(e.Graphics,marker.Item5.ToString(),x,y,Color.Red);
    }
   }
+ }
+ void DrawMapLabel(Graphics graphics,string text,float x,float y,Color color) {
+  var bounds=new Rectangle((int)x-10,(int)y-7,20,14);
+  TextRenderer.DrawText(graphics,text,Font,bounds,color,
+   TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
  }
  static bool IsWar3Process(string name) {
   return name.Equals("War3",StringComparison.OrdinalIgnoreCase) ||
@@ -142,7 +242,7 @@ class Overlay : Form {
     trackedProcess=game.Id;
     trackedSelection=0;
     trackedUnits.Clear();
-   trackedWards.Clear();
+   trackedNonHeroes.Clear();
     trackedSignatures.Clear();
     statLocations.Clear();
     nextStatSearch=DateTime.MinValue;
@@ -198,23 +298,37 @@ class Overlay : Form {
   Array.Reverse(code);
   foreach (byte c in code) if (!Char.IsLetterOrDigit((char)c) || c > 127) return false;
   string unitCode=System.Text.Encoding.ASCII.GetString(code);
-  bool ward=unitCode==ObserverWardCode || unitCode==SentryWardCode;
+  bool ward=IsObserverWard(unitCode) || IsSentryWard(unitCode);
+  bool courier=IsCourier(unitCode);
+  if(recordObjects && !ward && !courier && owner<12 && U((long)unit+HeroAttributesOffset)<0x10000){
+   var coordinates=Read((long)unit+PositionOffset,8);
+   float candidateX=BitConverter.ToSingle(coordinates,0), candidateY=BitConverter.ToSingle(coordinates,4);
+   if(candidateX>=layout[4] && candidateX<=layout[6] && candidateY>=layout[5] && candidateY<=layout[7])
+    objectReport.Add(String.Format("Non-hero {0} slot={1} flags=0x{2:X8} X={3:F2} Y={4:F2} address=0x{5:X8}",
+     unitCode,owner,U((long)unit+UnitFlagsOffset),candidateX,candidateY,unit));
+  }
   if(ward){
    uint flags=U((long)unit+UnitFlagsOffset);
+   if(recordObjects) objectReport.Add(String.Format("Ward candidate {0} slot={1} flags=0x{2:X8} address=0x{3:X8}",unitCode,owner,flags,unit));
    if(owner>=12 || (flags&(WardActiveFlag|UnitDeadFlag))!=WardActiveFlag) return false;
+  } else if(courier){
+   uint flags=U((long)unit+UnitFlagsOffset);
+   if((relation!="Self" && relation!="Friendly" && relation!="Enemy") ||
+      (flags&(UnitDeadFlag|UnitIllusionFlag))!=0) return false;
   } else if(U((long)unit+HeroAttributesOffset)<0x10000){
    return false;
   }
   byte[] position = Read(unit + PositionOffset, 8);
   float x = BitConverter.ToSingle(position, 0), y = BitConverter.ToSingle(position, 4);
   if (float.IsNaN(x) || float.IsNaN(y) || float.IsInfinity(x) || float.IsInfinity(y)) return false;
-  var stats=ward ? new HeroStats(null,null,null,null,null,false,false) : GetStats(unit);
+  var stats=ward || courier ? new HeroStats(null,null,null,null,null,false,false) : GetStats(unit);
   markers.Add(Tuple.Create(unitCode,x,y,relation,owner,stats));
-  if(ward) trackedWards.Add(unit);
-  else trackedWards.Remove(unit);
+  if(ward || courier) trackedNonHeroes.Add(unit);
+  else trackedNonHeroes.Remove(unit);
   trackedUnits.Add(unit);
   if(recordObjects && ward) objectReport.Add(String.Format("Ward {0} slot={1} X={2:F2} Y={3:F2}",unitCode,owner,x,y));
-  if(recordObjects && !ward) objectReport.Add(String.Format("{0} address=0x{1:X8} owner={2} local={3}",markers[markers.Count-1].Item1,unit,owner,localSlot));
+  if(recordObjects && courier) objectReport.Add(String.Format("Courier {0} slot={1} {2} X={3:F2} Y={4:F2}",unitCode,owner,relation,x,y));
+  if(recordObjects && !ward && !courier) objectReport.Add(String.Format("{0} address=0x{1:X8} owner={2} local={3}",unitCode,unit,owner,localSlot));
   return true;
  }
  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
@@ -234,8 +348,28 @@ class Overlay : Form {
  [DllImport("kernel32.dll")]
  static extern UIntPtr VirtualQueryEx(IntPtr process,IntPtr address,out MemoryRegion region,UIntPtr length);
 
+ static bool IsObserverWard(string code) {
+  return code==ObserverWardCode || code==MapObserverWardCode;
+ }
+ static bool IsSentryWard(string code) {
+  return code==SentryWardCode || code==MapSentryWardCode;
+ }
+ static bool IsCourier(string code) {
+  return code==AnimalCourierCode || code==CrowCourierCode;
+ }
+ static uint UnitCodeValue(string code) {
+  return ((uint)code[0]<<24)|((uint)code[1]<<16)|((uint)code[2]<<8)|code[3];
+ }
+ static readonly uint[] knownNonHeroCodes={
+  UnitCodeValue(ObserverWardCode), UnitCodeValue(MapObserverWardCode),
+  UnitCodeValue(SentryWardCode), UnitCodeValue(MapSentryWardCode),
+  UnitCodeValue(AnimalCourierCode), UnitCodeValue(CrowCourierCode)
+ };
+ static bool IsKnownNonHeroCode(uint code) {
+  return Array.IndexOf(knownNonHeroCodes,code)>=0;
+ }
  void CheckPrivateRegions(System.Collections.Generic.HashSet<uint> signatures,
-                          System.Collections.Generic.HashSet<uint> seen,Action<uint> visit) {
+                          System.Collections.Generic.HashSet<uint> seen,long moduleStart,long moduleEnd,Action<uint> visit) {
   var buffer=new byte[65536];
   var regionSize=(UIntPtr)Marshal.SizeOf(typeof(MemoryRegion));
   for(long address=0x10000;address<int.MaxValue;){
@@ -250,9 +384,18 @@ class Overlay : Form {
     int size=(int)Math.Min(buffer.Length,end-chunk);
     UIntPtr got;
     if(!ReadProcessMemory(h,new IntPtr(chunk),buffer,(UIntPtr)size,out got)) continue;
-    for(int offset=0;offset+4<=(int)got.ToUInt32();offset+=4){
-     if(!signatures.Contains(BitConverter.ToUInt32(buffer,offset))) continue;
+    int read=(int)got.ToUInt32();
+    for(int offset=0;offset+4<=read;offset+=4){
+     uint value=BitConverter.ToUInt32(buffer,offset);
      uint unit=(uint)(chunk+offset);
+     if(!signatures.Contains(value)){
+      if(!IsKnownNonHeroCode(value) || unit<0x10030) continue;
+      unit-=0x30;
+      try {
+       uint signature=offset>=0x30 ? BitConverter.ToUInt32(buffer,offset-0x30) : U(unit);
+       if(signature<moduleStart || signature>=moduleEnd) continue;
+      } catch(Exception) { continue; }
+     }
      if(!seen.Add(unit)) continue;
      visit(unit);
     }
@@ -261,7 +404,7 @@ class Overlay : Form {
 
  }
  void PollDiscovery(int processId,long selection,System.Collections.Generic.HashSet<uint> signatures,
-                    System.Collections.Generic.HashSet<uint> seen,uint player) {
+                    System.Collections.Generic.HashSet<uint> seen,uint player,long moduleStart,long moduleEnd) {
   if(discovery!=null && discovery.IsCompleted){
    if(discovery.IsFaulted){
     Debug.WriteLine(discovery.Exception);
@@ -269,7 +412,7 @@ class Overlay : Form {
     foreach(uint unit in discovery.Result){
      if(!seen.Add(unit)) continue;
      try {
-      if(signatures.Contains(U(unit))) AddHero(unit,player);
+      if(signatures.Contains(U(unit)) || IsKnownNonHeroCode(U((long)unit+0x30))) AddHero(unit,player);
      } catch(Exception) { }
     }
    }
@@ -279,7 +422,7 @@ class Overlay : Form {
 
   discoveryProcess=processId;
   discoverySelection=selection;
-  nextDiscovery=DateTime.UtcNow.AddSeconds(3);
+  nextDiscovery=DateTime.UtcNow.AddSeconds(15);
   var searchSignatures=new System.Collections.Generic.HashSet<uint>(signatures);
   var excludedUnits=new System.Collections.Generic.HashSet<uint>(seen);
   discovery=System.Threading.Tasks.Task.Factory.StartNew(delegate {
@@ -287,7 +430,7 @@ class Overlay : Form {
    h=OpenProcess(0x410,false,processId);
    if(h==IntPtr.Zero) return found.ToArray();
    try {
-    CheckPrivateRegions(searchSignatures,excludedUnits,found.Add);
+    CheckPrivateRegions(searchSignatures,excludedUnits,moduleStart,moduleEnd,found.Add);
    } finally {
     CloseHandle(h);
     h=IntPtr.Zero;
@@ -324,7 +467,7 @@ class Overlay : Form {
  System.Collections.Generic.Dictionary<Tuple<uint,uint,uint,uint>,uint> GetStatKeys(){
   var keys=new System.Collections.Generic.Dictionary<Tuple<uint,uint,uint,uint>,uint>();
   foreach(uint unit in trackedUnits){
-   if(trackedWards.Contains(unit)) continue;
+   if(trackedNonHeroes.Contains(unit)) continue;
    try { keys[GetStatKey(unit)]=unit; } catch(Exception) { }
   }
   return keys;
@@ -392,12 +535,12 @@ class Overlay : Form {
    }
    statSearch=null;
   }
-  if(statSearch!=null || DateTime.UtcNow<nextStatSearch || trackedUnits.All(unit=>trackedWards.Contains(unit) || statLocations.ContainsKey(unit))) return;
+  if(statSearch!=null || DateTime.UtcNow<nextStatSearch || trackedUnits.All(unit=>trackedNonHeroes.Contains(unit) || statLocations.ContainsKey(unit))) return;
   var keys=GetStatKeys();
   if(keys.Count==0) return;
   statProcess=processId;
   statSelection=selection;
-  nextStatSearch=DateTime.UtcNow.AddSeconds(10);
+  nextStatSearch=DateTime.UtcNow.AddSeconds(30);
   statSearch=System.Threading.Tasks.Task.Factory.StartNew(()=>FindStats(processId,keys));
  }
  void AppendStatsReport(){
@@ -408,7 +551,7 @@ class Overlay : Form {
   if(process==IntPtr.Zero) return;
   h=process;
   try {
-   foreach(uint unit in trackedUnits.Where(unit=>!trackedWards.Contains(unit)).OrderBy(unit=>U((long)unit+OwnerSlotOffset))){
+   foreach(uint unit in trackedUnits.Where(unit=>!trackedNonHeroes.Contains(unit)).OrderBy(unit=>U((long)unit+OwnerSlotOffset))){
     var stats=GetStats(unit);
     uint owner=U((long)unit+OwnerSlotOffset);
     string code=System.Text.Encoding.ASCII.GetString(Read((long)unit+0x30,4).Reverse().ToArray());
@@ -431,8 +574,8 @@ class Overlay : Form {
  void Scan(Process game, bool check) {
   recordObjects=check;
   objectReport.Clear();
-  long b=0;
-  foreach(ProcessModule m in game.Modules) if(m.ModuleName.Equals("Game.dll",StringComparison.OrdinalIgnoreCase)) { if(m.FileVersionInfo.FileVersion != "1.27.0.52240") throw new Exception("Unsupported Game.dll version: "+m.FileVersionInfo.FileVersion); b=(uint)m.BaseAddress.ToInt32(); }
+  long b=0, moduleEnd=0;
+  foreach(ProcessModule m in game.Modules) if(m.ModuleName.Equals("Game.dll",StringComparison.OrdinalIgnoreCase)) { if(m.FileVersionInfo.FileVersion != "1.27.0.52240") throw new Exception("Unsupported Game.dll version: "+m.FileVersionInfo.FileVersion); b=(uint)m.BaseAddress.ToInt32(); moduleEnd=b+m.ModuleMemorySize; }
   if(b==0) throw new Exception("Game.dll absent");
   long selection=U(b+0xBE4238);
   if(selection==0)return;
@@ -441,7 +584,7 @@ class Overlay : Form {
    statLocations.Clear();
    nextStatSearch=DateTime.MinValue;
    trackedUnits.Clear();
-   trackedWards.Clear();
+   trackedNonHeroes.Clear();
    lastMarkers.Clear();
    nextDiscovery=DateTime.MinValue;
   }
@@ -465,6 +608,12 @@ class Overlay : Form {
      if(unit<0x10000 || !seen.Add(unit)) continue;
      try {
       signatures.Add(U(unit));
+      if(check){
+       byte[] code=Read(unit+0x30,4);
+       Array.Reverse(code);
+       objectReport.Add(String.Format("Selected {0} owner={1} selectionSlot={2} address=0x{3:X8}",
+        System.Text.Encoding.ASCII.GetString(code),U(unit+OwnerSlotOffset),slot,unit));
+      }
       AddHero(unit,(uint)player);
      } catch(Exception) { }
     }
@@ -475,32 +624,27 @@ class Overlay : Form {
   var selectedUnits=check ? new System.Collections.Generic.HashSet<uint>(seen) : null;
   int[] knownEntries=new int[2], matchingEntries=new int[2];
   if(check) scanReport=String.Format("Selection objects: {0}, signatures: {1}, heroes: {2}",seen.Count,signatures.Count,selectedHeroes);
-  if(signatures.Count==0) return;
   if(!check){
    foreach(uint unit in new System.Collections.Generic.List<uint>(trackedUnits)){
     if(!seen.Add(unit)) continue;
     try {
-     if(signatures.Contains(U(unit)) && AddHero(unit,(uint)player)) continue;
+     if((signatures.Contains(U(unit)) || IsKnownNonHeroCode(U((long)unit+0x30))) && AddHero(unit,(uint)player)) continue;
     } catch(Exception) { }
     trackedUnits.Remove(unit);
-    trackedWards.Remove(unit);
+    trackedNonHeroes.Remove(unit);
    }
-   PollDiscovery(game.Id,selection,signatures,seen,(uint)player);
+   PollDiscovery(game.Id,selection,signatures,seen,(uint)player,b,moduleEnd);
    PollStats(game.Id,selection);
    return;
   }
 
-  uint table;
+  uint table=0;
   try {
    uint tableState=U(b+0xBE40A8);
-   if(tableState<0x10000) return;
-   table=U((long)tableState+12);
-  } catch(Exception) {
-   return;
-  }
-  if(table<0x10000) return;
+   if(tableState>=0x10000) table=U((long)tableState+12);
+  } catch(Exception) { }
 
-  for(int block=0;block<256;block++){
+  for(int block=0;table>=0x10000 && block<256;block++){
    byte[] raw;
    try { raw=Read(table+4096L*block,4096); }
    catch(Exception) { continue; }
@@ -510,9 +654,9 @@ class Overlay : Form {
     if(unit<0x10000 || (unit&3)!=0) continue;
     int lane=(i&4)/4;
     if(check && selectedUnits.Contains(unit)) knownEntries[lane]++;
-    if(!seen.Add(unit)) continue;
     try {
-     if(!signatures.Contains(U(unit))) continue;
+     if(!signatures.Contains(U(unit)) && !IsKnownNonHeroCode(U((long)unit+0x30))) continue;
+     if(!seen.Add(unit)) continue;
      matchingObjects++;
      if(check) matchingEntries[lane]++;
      AddHero(unit,(uint)player);
@@ -523,7 +667,7 @@ class Overlay : Form {
   if(check) scanReport+=Environment.NewLine+String.Format("Offsets +0/+4: known selection {0}/{1}, new matches {2}/{3}",knownEntries[0],knownEntries[1],matchingEntries[0],matchingEntries[1]);
   if(check){
    int initial=markers.Count;
-   CheckPrivateRegions(signatures,seen,delegate(uint unit){
+   CheckPrivateRegions(signatures,seen,b,moduleEnd,delegate(uint unit){
     try { AddHero(unit,(uint)player); } catch(Exception) { }
    });
    scanReport+=Environment.NewLine+"Additional private-memory candidates: "+(markers.Count-initial);
@@ -541,8 +685,12 @@ class Overlay : Form {
    }
    string[] values=File.ReadAllText(settings).Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
    int[] layout=Array.ConvertAll(values,int.Parse);
-   if(layout.Length!=8 || layout[2]<=0 || layout[3]<=0 || layout[6]<=layout[4] || layout[7]<=layout[5])
-    throw new FormatException("Expected: left top width height minX minY maxX maxY.");
+   if((layout.Length!=8 && layout.Length!=10) || layout[2]<=0 || layout[3]<=0 ||
+      layout[6]<=layout[4] || layout[7]<=layout[5] || (layout.Length==10 && (layout[8]<=0 || layout[9]<=0)))
+    throw new FormatException("Expected: left top width height minX minY maxX maxY [referenceWidth referenceHeight].");
+   try {
+    if(!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware();
+   } catch(EntryPointNotFoundException) { SetProcessDPIAware(); }
    Application.EnableVisualStyles();
    using(var overlay=new Overlay(layout)){
     if(check){
