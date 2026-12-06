@@ -278,6 +278,7 @@ class Overlay : Form {
   var map=mapBounds;
   e.Graphics.DrawRectangle(Pens.Cyan,map);
   foreach(var marker in displayedMarkers) {
+   if(marker.Item4=="Self" || marker.Item4=="Friendly") continue;
    if(marker.Item6.Item6 || marker.Item6.Item7) continue;
    float x=map.Left+(marker.Item2-layout[4])*map.Width/(layout[6]-layout[4]);
    float y=map.Top+(layout[7]-marker.Item3)*map.Height/(layout[7]-layout[5]);

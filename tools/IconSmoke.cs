@@ -14,12 +14,12 @@ class IconSmoke {
     o.DrawToBitmap(b,new Rectangle(0,0,302,102));
     if(b.GetPixel(22,42).R!=255 || b.GetPixel(22,42).G!=0)throw new Exception("Icon border missing");
     if(b.GetPixel(180,50).ToArgb()!=Color.Magenta.ToArgb())throw new Exception("Dead hero rendered");
-    if(b.GetPixel(230,50).ToArgb()!=Color.Lime.ToArgb())throw new Exception("Friendly marker changed");
+    if(b.GetPixel(230,50).ToArgb()!=Color.Magenta.ToArgb())throw new Exception("Friendly marker rendered");
     b.Save("hero-icons-preview.png");
     Set(o,"blinkVisible",false);o.DrawToBitmap(b,new Rectangle(0,0,302,102));
     if(b.GetPixel(80,50).ToArgb()!=Color.Magenta.ToArgb())throw new Exception("Low health icon did not blink");
    }
   }
-  Console.WriteLine("PASS: icon rendering, fallback, death filtering, friendly marker, low HP blink");
+  Console.WriteLine("PASS: icon rendering, fallback, death filtering, friendly marker hidden, low HP blink");
  }
 }
