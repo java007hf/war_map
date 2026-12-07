@@ -272,10 +272,18 @@ class Overlay : Form {
  protected override CreateParams CreateParams {
   get { var p=base.CreateParams; p.ExStyle|=0x08000000|0x20|0x80; return p; }
  }
+ Font mapLabelFont;
+ int mapLabelFontSize;
+ static int GetMapMarkerSize(Size minimap){
+  const double markerFraction=0.05;
+  int size=(int)Math.Round(Math.Min(minimap.Width,minimap.Height)*markerFraction);
+  return Math.Max(16,Math.Min(64,size));
+ }
  protected override void OnPaint(PaintEventArgs e) {
   base.OnPaint(e);
   if(mapBounds.IsEmpty) return;
   var map=mapBounds;
+  int markerSize=GetMapMarkerSize(map.Size);
   e.Graphics.DrawRectangle(Pens.Cyan,map);
   foreach(var marker in displayedMarkers) {
    if(marker.Item4=="Self" || marker.Item4=="Friendly") continue;
@@ -285,46 +293,57 @@ class Overlay : Form {
    if(x<map.Left || x>map.Right || y<map.Top || y>map.Bottom)continue;
    if(IsObserverWard(marker.Item1)){
     if(marker.Item4=="Enemy")
-     e.Graphics.FillEllipse(Brushes.Red,x-2,y-2,4,4);
+     DrawMapDot(e.Graphics,Brushes.Red,x,y,markerSize/4f);
     continue;
    }
    if(IsSentryWard(marker.Item1)){
-    DrawMapLabel(e.Graphics,"G",x,y,Color.DeepSkyBlue);
+    DrawMapLabel(e.Graphics,"G",x,y,Color.DeepSkyBlue,markerSize);
     continue;
    }
    if(mineCodes.Contains(marker.Item1)){
     bool proximity=marker.Item1==ProximityMineCode;
-    DrawMapLabel(e.Graphics,proximity ? "P" : "M",x,y,proximity ? Color.Yellow : Color.Orange);
+    DrawMapLabel(e.Graphics,proximity ? "P" : "M",x,y,proximity ? Color.Yellow : Color.Orange,markerSize);
     continue;
    }
    bool friendly=marker.Item4=="Self" || marker.Item4=="Friendly";
    if(IsCourier(marker.Item1)){
-    DrawMapLabel(e.Graphics,"$",x,y,friendly ? Color.Lime : Color.Red);
+    DrawMapLabel(e.Graphics,"$",x,y,friendly ? Color.Lime : Color.Red,markerSize);
     continue;
    }
    if(friendly){
-    e.Graphics.FillEllipse(Brushes.Lime,x-3,y-3,6,6);
+    DrawMapDot(e.Graphics,Brushes.Lime,x,y,markerSize*3f/8f);
    } else if(marker.Item4=="Enemy" && (blinkVisible || !IsLowHealthEnemy(marker))){
     Bitmap icon;
     if(heroIcons.TryGetValue(marker.Item1,out icon)) {
-     var bounds=new Rectangle((int)x-8,(int)y-8,16,16);
+     var bounds=new Rectangle((int)Math.Round(x-markerSize/2.0),(int)Math.Round(y-markerSize/2.0),markerSize,markerSize);
      e.Graphics.DrawImage(icon,bounds);
      e.Graphics.DrawRectangle(Pens.Red,bounds);
-    } else DrawMapLabel(e.Graphics,marker.Item5.ToString(),x,y,Color.Red);
+    } else DrawMapLabel(e.Graphics,marker.Item5.ToString(),x,y,Color.Red,markerSize);
    }
   }
  }
  protected override void Dispose(bool disposing) {
   if(disposing) {
    timer.Dispose();
+   if(mapLabelFont!=null) mapLabelFont.Dispose();
    foreach(var icon in heroIcons.Values) icon.Dispose();
    heroIcons.Clear();
   }
   base.Dispose(disposing);
  }
- void DrawMapLabel(Graphics graphics,string text,float x,float y,Color color) {
-  var bounds=new Rectangle((int)x-10,(int)y-7,20,14);
-  TextRenderer.DrawText(graphics,text,Font,bounds,color,
+ static void DrawMapDot(Graphics graphics,Brush brush,float x,float y,float size) {
+  graphics.FillEllipse(brush,x-size/2,y-size/2,size,size);
+ }
+ void DrawMapLabel(Graphics graphics,string text,float x,float y,Color color,int markerSize) {
+  int fontSize=(int)Math.Round(markerSize*0.75);
+  if(mapLabelFont==null || fontSize!=mapLabelFontSize){
+   if(mapLabelFont!=null) mapLabelFont.Dispose();
+   mapLabelFont=new Font(Font.FontFamily,fontSize,FontStyle.Bold,GraphicsUnit.Pixel);
+   mapLabelFontSize=fontSize;
+  }
+  var bounds=new Rectangle((int)Math.Round(x-markerSize),(int)Math.Round(y-markerSize/2.0),
+   markerSize*2,markerSize);
+  TextRenderer.DrawText(graphics,text,mapLabelFont,bounds,color,
    TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
  }
  static bool IsWar3Process(string name) {
