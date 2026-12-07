@@ -291,6 +291,13 @@ class Overlay : Form {
    float x=map.Left+(marker.Item2-layout[4])*map.Width/(layout[6]-layout[4]);
    float y=map.Top+(layout[7]-marker.Item3)*map.Height/(layout[7]-layout[5]);
    if(x<map.Left || x>map.Right || y<map.Top || y>map.Bottom)continue;
+   uint rawCode=UnitCodeValue(marker.Item1);
+   if(IsRuneCode(rawCode)){
+    string labels="速双幻隐金奥回";
+    int runeIndex=(int)(rawCode-0x49303542u);
+    DrawMapLabel(e.Graphics,labels[runeIndex].ToString(),x,y,runeIndex==4 ? Color.Gold : Color.Violet,markerSize);
+    continue;
+   }
    if(IsObserverWard(marker.Item1)){
     if(marker.Item4=="Enemy")
      DrawMapDot(e.Graphics,Brushes.Red,x,y,markerSize/4f);
@@ -388,9 +395,12 @@ class Overlay : Form {
    lastMarkers.AddRange(markers);
    lastMarkerUpdate=now;
   } else if(now-lastMarkerUpdate<=TimeSpan.FromSeconds(2)){
-   markers.AddRange(lastMarkers);
+   markers.AddRange(lastMarkers.Where(marker=>!IsRuneCode(UnitCodeValue(marker.Item1))));
   }
  }
+ const int GroundRuneSignatureRva=0x95651C;
+ const int RuneCodeOffset=0x1C;
+ uint groundRuneSignature;
  const int HeroAttributesOffset = 0x1F0;
  const int PositionOffset = 0x284;
  const int OwnerSlotOffset = 0x58;
@@ -414,7 +424,31 @@ class Overlay : Form {
   if(ownerTeam == 0 || localTeam == 0) return "Unknown";
   return ownerTeam == localTeam ? "Friendly" : "Enemy";
  }
+ bool IsMarkerCandidate(uint unit,System.Collections.Generic.HashSet<uint> signatures){
+  uint signature=U(unit);
+  return signature==groundRuneSignature || signatures.Contains(signature) ||
+         IsKnownNonHeroCode(U((long)unit+0x30));
+ }
+ static bool IsRuneCode(uint code){
+  return code>=0x49303542u && code<=0x49303548u;
+ }
+ bool AddGroundRune(uint item){
+  uint code=U((long)item+RuneCodeOffset);
+  if(!IsRuneCode(code)) return false;
+  uint position=U((long)item+0x14);
+  if(position<0x10000) return false;
+  byte[] coordinates=Read((long)position+0x88,8);
+  float x=BitConverter.ToSingle(coordinates,0),y=BitConverter.ToSingle(coordinates,4);
+  if(!(x>=layout[4] && x<=layout[6] && y>=layout[5] && y<=layout[7])) return false;
+  string name=new string(new[]{(char)(code>>24),(char)((code>>16)&255),(char)((code>>8)&255),(char)(code&255)});
+  markers.Add(Tuple.Create(name,x,y,"Rune",0u,new HeroStats(null,null,null,null,null,false,false)));
+  trackedUnits.Add(item);
+  trackedNonHeroes.Add(item);
+  if(recordObjects) objectReport.Add(String.Format("Rune {0} X={1:F2} Y={2:F2}",name,x,y));
+  return true;
+ }
  bool AddHero(uint unit, uint localSlot) {
+  if(groundRuneSignature!=0 && U(unit)==groundRuneSignature) return AddGroundRune(unit);
   uint owner=U(unit+OwnerSlotOffset);
   byte[] code = Read(unit + 0x30, 4);
   Array.Reverse(code);
@@ -519,7 +553,7 @@ class Overlay : Form {
     for(int offset=0;offset+4<=read;offset+=4){
      uint value=BitConverter.ToUInt32(buffer,offset);
      uint unit=(uint)(chunk+offset);
-     if(!signatures.Contains(value)){
+     if(value!=moduleStart+GroundRuneSignatureRva && !signatures.Contains(value)){
       if(!IsKnownNonHeroCode(value) || unit<0x10030) continue;
       unit-=0x30;
       try {
@@ -543,7 +577,7 @@ class Overlay : Form {
     foreach(uint unit in discovery.Result){
      if(!seen.Add(unit)) continue;
      try {
-      if(signatures.Contains(U(unit)) || IsKnownNonHeroCode(U((long)unit+0x30))) AddHero(unit,player);
+      if(IsMarkerCandidate(unit,signatures)) AddHero(unit,player);
      } catch(Exception) { }
     }
    }
@@ -708,6 +742,7 @@ class Overlay : Form {
   long b=0, moduleEnd=0;
   foreach(ProcessModule m in game.Modules) if(m.ModuleName.Equals("Game.dll",StringComparison.OrdinalIgnoreCase)) { if(m.FileVersionInfo.FileVersion != "1.27.0.52240") throw new Exception("Unsupported Game.dll version: "+m.FileVersionInfo.FileVersion); b=(uint)m.BaseAddress.ToInt32(); moduleEnd=b+m.ModuleMemorySize; }
   if(b==0) throw new Exception("Game.dll absent");
+  groundRuneSignature=(uint)(b+GroundRuneSignatureRva);
   long selection=U(b+0xBE4238);
   if(selection==0)return;
   if(trackedSelection!=selection){
@@ -759,7 +794,7 @@ class Overlay : Form {
    foreach(uint unit in new System.Collections.Generic.List<uint>(trackedUnits)){
     if(!seen.Add(unit)) continue;
     try {
-     if((signatures.Contains(U(unit)) || IsKnownNonHeroCode(U((long)unit+0x30))) && AddHero(unit,(uint)player)) continue;
+     if((IsMarkerCandidate(unit,signatures)) && AddHero(unit,(uint)player)) continue;
     } catch(Exception) { }
     trackedUnits.Remove(unit);
     trackedNonHeroes.Remove(unit);
@@ -786,7 +821,7 @@ class Overlay : Form {
     int lane=(i&4)/4;
     if(check && selectedUnits.Contains(unit)) knownEntries[lane]++;
     try {
-     if(!signatures.Contains(U(unit)) && !IsKnownNonHeroCode(U((long)unit+0x30))) continue;
+     if(!IsMarkerCandidate(unit,signatures)) continue;
      if(!seen.Add(unit)) continue;
      matchingObjects++;
      if(check) matchingEntries[lane]++;
