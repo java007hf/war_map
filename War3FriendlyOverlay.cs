@@ -21,6 +21,7 @@ class Overlay : Form {
  readonly int[] layout;
  const int ReferenceWidth=1920, ReferenceHeight=1080;
  Rectangle mapBounds;
+ Rectangle overlayBounds;
  IntPtr gameWindow;
  IntPtr borderlessWindow;
  uint windowedStyle;
@@ -45,6 +46,7 @@ class Overlay : Form {
  readonly System.Collections.Generic.HashSet<uint> trackedUnits = new System.Collections.Generic.HashSet<uint>();
  readonly System.Collections.Generic.HashSet<uint> trackedSignatures = new System.Collections.Generic.HashSet<uint>();
  int trackedProcess;
+ long gameModuleStart, gameModuleEnd;
  long trackedSelection;
  DateTime nextDiscovery;
  readonly System.Collections.Generic.Dictionary<uint,Tuple<long,long>> statLocations=new System.Collections.Generic.Dictionary<uint,Tuple<long,long>>();
@@ -73,7 +75,7 @@ class Overlay : Form {
   ShowInTaskbar=false;
   StartPosition=FormStartPosition.Manual;
   DoubleBuffered=true;
-  timer.Interval=50;
+  timer.Interval=100;
   timer.Tick+=delegate {
    var previousBounds=mapBounds;
    mapBounds=UpdateGameWindow();
@@ -202,14 +204,23 @@ class Overlay : Form {
   bool gameIsForeground=window==foreground;
   bool raise=gameIsForeground &&
     (!gameWasForeground || window!=gameWindow || (fullscreen && !gameWasFullscreen) || IsAboveOverlay(window));
+  var minimap=ScaleMapBounds(layout,new Rectangle(origin.X,origin.Y,clientWidth,clientHeight));
+  var targetBounds=minimap;
+  targetBounds.Inflate(MaxMapMarkerSize,MaxMapMarkerSize);
   if(raise) SetWindowPos(Handle,HwndNoTopMost,0,0,0,0,SwpNoActivate|SwpNoMove|SwpNoSize);
-  if(!SetWindowPos(Handle,HwndTopMost,screen.X,screen.Y,screen.Width,screen.Height,SwpNoActivate))
-   return Rectangle.Empty;
+  if(raise || overlayBounds!=targetBounds){
+   if(!SetWindowPos(Handle,HwndTopMost,targetBounds.X,targetBounds.Y,targetBounds.Width,targetBounds.Height,SwpNoActivate)){
+    overlayBounds=Rectangle.Empty;
+    return Rectangle.Empty;
+   }
+   overlayBounds=targetBounds;
+  }
   gameWindow=window;
   gameWasForeground=gameIsForeground;
   gameWasFullscreen=fullscreen;
   if(raise) Invalidate();
-  return ScaleMapBounds(layout,new Rectangle(origin.X-screen.X,origin.Y-screen.Y,clientWidth,clientHeight));
+  minimap.Offset(-targetBounds.X,-targetBounds.Y);
+  return minimap;
  }
  static Rectangle ScaleMapBounds(int[] layout,Rectangle client) {
   double scaleX=(double)client.Width/layout[8], scaleY=(double)client.Height/layout[9];
@@ -274,10 +285,11 @@ class Overlay : Form {
  }
  Font mapLabelFont;
  int mapLabelFontSize;
+ const int MaxMapMarkerSize=64;
  static int GetMapMarkerSize(Size minimap){
   const double markerFraction=0.05;
   int size=(int)Math.Round(Math.Min(minimap.Width,minimap.Height)*markerFraction);
-  return Math.Max(16,Math.Min(64,size));
+  return Math.Max(16,Math.Min(MaxMapMarkerSize,size));
  }
  protected override void OnPaint(PaintEventArgs e) {
   base.OnPaint(e);
@@ -364,6 +376,7 @@ class Overlay : Form {
    gameFound=true;
    if(trackedProcess!=game.Id){
     trackedProcess=game.Id;
+    gameModuleStart=gameModuleEnd=0;
     landMineOwner=null;
     trackedSelection=0;
     trackedUnits.Clear();
@@ -533,8 +546,14 @@ class Overlay : Form {
  static bool IsKnownNonHeroCode(uint code) {
   return knownNonHeroCodes.Contains(code);
  }
+ static void YieldBetweenScanChunks(Stopwatch workSlice){
+  if(workSlice==null || workSlice.ElapsedMilliseconds<8) return;
+  System.Threading.Thread.Sleep(4);
+  workSlice.Restart();
+ }
  void CheckPrivateRegions(System.Collections.Generic.HashSet<uint> signatures,
-                          System.Collections.Generic.HashSet<uint> seen,long moduleStart,long moduleEnd,Action<uint> visit) {
+                          System.Collections.Generic.HashSet<uint> seen,long moduleStart,long moduleEnd,Action<uint> visit,bool throttle=false) {
+  var workSlice=throttle ? Stopwatch.StartNew() : null;
   var buffer=new byte[65536];
   var regionSize=(UIntPtr)Marshal.SizeOf(typeof(MemoryRegion));
   for(long address=0x10000;address<int.MaxValue;){
@@ -546,6 +565,7 @@ class Overlay : Form {
    if(region.State!=0x1000 || region.Type!=0x20000 || (region.Protect&0x100)!=0) continue;
    if((region.Protect&0xff)!=4 && (region.Protect&0xff)!=8) continue;
    for(long chunk=region.Base;chunk<end;chunk+=buffer.Length){
+    YieldBetweenScanChunks(workSlice);
     int size=(int)Math.Min(buffer.Length,end-chunk);
     UIntPtr got;
     if(!ReadProcessMemory(h,new IntPtr(chunk),buffer,(UIntPtr)size,out got)) continue;
@@ -582,12 +602,13 @@ class Overlay : Form {
     }
    }
    discovery=null;
+   if(discoveryProcess==processId && discoverySelection==selection)
+    nextDiscovery=DateTime.UtcNow.AddSeconds(15);
   }
-  if(discovery!=null || DateTime.UtcNow<nextDiscovery) return;
+  if(discovery!=null || statSearch!=null || DateTime.UtcNow<nextDiscovery) return;
 
   discoveryProcess=processId;
   discoverySelection=selection;
-  nextDiscovery=DateTime.UtcNow.AddSeconds(15);
   var searchSignatures=new System.Collections.Generic.HashSet<uint>(signatures);
   var excludedUnits=new System.Collections.Generic.HashSet<uint>(seen);
   discovery=System.Threading.Tasks.Task.Factory.StartNew(delegate {
@@ -595,7 +616,7 @@ class Overlay : Form {
    h=OpenProcess(0x410,false,processId);
    if(h==IntPtr.Zero) return found.ToArray();
    try {
-    CheckPrivateRegions(searchSignatures,excludedUnits,moduleStart,moduleEnd,found.Add);
+    CheckPrivateRegions(searchSignatures,excludedUnits,moduleStart,moduleEnd,found.Add,true);
    } finally {
     CloseHandle(h);
     h=IntPtr.Zero;
@@ -638,7 +659,7 @@ class Overlay : Form {
   return keys;
  }
  static System.Collections.Generic.Dictionary<uint,Tuple<long,long>> FindStats(int processId,
-   System.Collections.Generic.Dictionary<Tuple<uint,uint,uint,uint>,uint> keys){
+   System.Collections.Generic.Dictionary<Tuple<uint,uint,uint,uint>,uint> keys,bool throttle=false){
   var found=new System.Collections.Generic.Dictionary<uint,Tuple<long,long>>();
   var components=new System.Collections.Generic.Dictionary<Tuple<uint,uint>,long>();
   foreach(var key in keys.Keys){
@@ -649,6 +670,7 @@ class Overlay : Form {
   IntPtr process=OpenProcess(0x410,false,processId);
   if(process==IntPtr.Zero) return found;
   try {
+   var workSlice=throttle ? Stopwatch.StartNew() : null;
    var buffer=new byte[65536];
    var regionSize=(UIntPtr)Marshal.SizeOf(typeof(MemoryRegion));
    for(long address=0x10000;address<int.MaxValue;){
@@ -662,6 +684,7 @@ class Overlay : Form {
     if(protect!=2 && protect!=4 && protect!=8 && protect!=0x20 && protect!=0x40 && protect!=0x80) continue;
     const int recordSize=0x78;
     for(long start=region.Base;start<end;start+=buffer.Length-recordSize){
+     YieldBetweenScanChunks(workSlice);
      UIntPtr got;
      if(!ReadProcessMemory(process,new IntPtr(start),buffer,(UIntPtr)Math.Min(buffer.Length,end-start),out got)) continue;
      int size=(int)got.ToUInt32();
@@ -699,14 +722,15 @@ class Overlay : Form {
     foreach(var entry in statSearch.Result) statLocations[entry.Key]=entry.Value;
    }
    statSearch=null;
+   if(statProcess==processId && statSelection==selection)
+    nextStatSearch=DateTime.UtcNow.AddSeconds(30);
   }
-  if(statSearch!=null || DateTime.UtcNow<nextStatSearch || trackedUnits.All(unit=>trackedNonHeroes.Contains(unit) || statLocations.ContainsKey(unit))) return;
+  if(statSearch!=null || discovery!=null || DateTime.UtcNow<nextStatSearch || trackedUnits.All(unit=>trackedNonHeroes.Contains(unit) || statLocations.ContainsKey(unit))) return;
   var keys=GetStatKeys();
   if(keys.Count==0) return;
   statProcess=processId;
   statSelection=selection;
-  nextStatSearch=DateTime.UtcNow.AddSeconds(30);
-  statSearch=System.Threading.Tasks.Task.Factory.StartNew(()=>FindStats(processId,keys));
+  statSearch=System.Threading.Tasks.Task.Factory.StartNew(()=>FindStats(processId,keys,true));
  }
  void AppendStatsReport(){
   if(trackedUnits.Count==0) return;
@@ -739,9 +763,18 @@ class Overlay : Form {
  void Scan(Process game, bool check) {
   recordObjects=check;
   objectReport.Clear();
-  long b=0, moduleEnd=0;
-  foreach(ProcessModule m in game.Modules) if(m.ModuleName.Equals("Game.dll",StringComparison.OrdinalIgnoreCase)) { if(m.FileVersionInfo.FileVersion != "1.27.0.52240") throw new Exception("Unsupported Game.dll version: "+m.FileVersionInfo.FileVersion); b=(uint)m.BaseAddress.ToInt32(); moduleEnd=b+m.ModuleMemorySize; }
-  if(b==0) throw new Exception("Game.dll absent");
+  if(gameModuleStart==0){
+   foreach(ProcessModule module in game.Modules){
+    if(!module.ModuleName.Equals("Game.dll",StringComparison.OrdinalIgnoreCase)) continue;
+    if(module.FileVersionInfo.FileVersion!="1.27.0.52240")
+     throw new Exception("Unsupported Game.dll version: "+module.FileVersionInfo.FileVersion);
+    gameModuleStart=(uint)module.BaseAddress.ToInt32();
+    gameModuleEnd=gameModuleStart+module.ModuleMemorySize;
+    break;
+   }
+   if(gameModuleStart==0) throw new Exception("Game.dll absent");
+  }
+  long b=gameModuleStart, moduleEnd=gameModuleEnd;
   groundRuneSignature=(uint)(b+GroundRuneSignatureRva);
   long selection=U(b+0xBE4238);
   if(selection==0)return;
