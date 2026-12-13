@@ -36,8 +36,11 @@ class Overlay : Form {
   "o200","o201","o202","o203","o204","o205"
  };
  const string ProximityMineCode="o01V";
+ const string StasisTrapCode="o01U";
+ const string RemoteMineCode="o01W";
+ const string LevelThreeRemoteMineCode="o01X";
  static readonly System.Collections.Generic.HashSet<string> mineCodes=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal){
-  "o01Q","o01R","o01S","o01T",ProximityMineCode
+  "o01Q","o01R","o01S","o01T",ProximityMineCode,StasisTrapCode,RemoteMineCode,LevelThreeRemoteMineCode
  };
  const string TechiesHeroCode="H01V";
  uint? landMineOwner;
@@ -49,6 +52,9 @@ class Overlay : Form {
  long gameModuleStart, gameModuleEnd;
  long trackedSelection;
  DateTime nextDiscovery;
+ volatile int discoveryIntervalSeconds=10;
+ int appliedDiscoveryIntervalSeconds=10;
+ readonly string discoverySettings=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"War3FriendlyOverlay-scan.ini");
  readonly System.Collections.Generic.Dictionary<uint,Tuple<long,long>> statLocations=new System.Collections.Generic.Dictionary<uint,Tuple<long,long>>();
  System.Threading.Tasks.Task<System.Collections.Generic.Dictionary<uint,Tuple<long,long>>> statSearch;
  int statProcess;
@@ -61,6 +67,11 @@ class Overlay : Form {
  DateTime lastMarkerUpdate;
  public Overlay(int[] layout) {
   this.layout=layout;
+  try {
+   int seconds;
+   if(File.Exists(discoverySettings) && int.TryParse(File.ReadAllText(discoverySettings).Trim(),out seconds) &&
+      (seconds==5 || seconds==10 || seconds==15)) discoveryIntervalSeconds=seconds;
+  } catch(IOException) { } catch(UnauthorizedAccessException) { }
   string iconDirectory=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"hero-icons");
   if(Directory.Exists(iconDirectory)) foreach(string file in Directory.GetFiles(iconDirectory,"*.png")) {
    try { using(var image=Image.FromFile(file)) heroIcons[Path.GetFileNameWithoutExtension(file)]=new Bitmap(image); }
@@ -321,7 +332,9 @@ class Overlay : Form {
    }
    if(mineCodes.Contains(marker.Item1)){
     bool proximity=marker.Item1==ProximityMineCode;
-    DrawMapLabel(e.Graphics,proximity ? "P" : "M",x,y,proximity ? Color.Yellow : Color.Orange,markerSize);
+    bool stasis=marker.Item1==StasisTrapCode;
+    bool remote=marker.Item1==RemoteMineCode || marker.Item1==LevelThreeRemoteMineCode;
+    DrawMapLabel(e.Graphics,stasis ? "T" : (proximity || remote) ? "P" : "M",x,y,stasis ? Color.DeepSkyBlue : (proximity || remote) ? Color.Yellow : Color.Orange,markerSize);
     continue;
    }
    bool friendly=marker.Item4=="Self" || marker.Item4=="Friendly";
@@ -491,7 +504,7 @@ class Overlay : Form {
   } else if(mine){
    uint flags=U((long)unit+UnitFlagsOffset);
    if(recordObjects && unitCode==ProximityMineCode)
-    objectReport.Add(String.Format("Proximity mine candidate slot={0} flags=0x{1:X8}",owner,flags));
+    objectReport.Add(String.Format("Remote mine candidate slot={0} flags=0x{1:X8}",owner,flags));
    if(owner!=(landMineOwner ?? localSlot) ||
       (flags&(WardActiveFlag|UnitDeadFlag|UnitIllusionFlag))!=WardActiveFlag) return false;
   } else if(U((long)unit+HeroAttributesOffset)<0x10000){
@@ -508,7 +521,7 @@ class Overlay : Form {
   if(recordObjects && ward) objectReport.Add(String.Format("Ward {0} slot={1} X={2:F2} Y={3:F2}",unitCode,owner,x,y));
   if(recordObjects && courier) objectReport.Add(String.Format("Courier {0} slot={1} {2} X={3:F2} Y={4:F2}",unitCode,owner,relation,x,y));
   if(recordObjects && mine) objectReport.Add(String.Format("{0} {1} slot={2} view={3} X={4:F2} Y={5:F2}",
-   unitCode==ProximityMineCode ? "Proximity mine" : "Land mine",unitCode,owner,localSlot,x,y));
+   unitCode==RemoteMineCode || unitCode==LevelThreeRemoteMineCode || unitCode==ProximityMineCode ? "Remote mine" : unitCode==StasisTrapCode ? "Stasis trap" : "Land mine",unitCode,owner,localSlot,x,y));
   if(recordObjects && !nonHero) objectReport.Add(String.Format("{0} address=0x{1:X8} owner={2} local={3}",unitCode,unit,owner,localSlot));
   return true;
  }
@@ -590,6 +603,11 @@ class Overlay : Form {
  }
  void PollDiscovery(int processId,long selection,System.Collections.Generic.HashSet<uint> signatures,
                     System.Collections.Generic.HashSet<uint> seen,uint player,long moduleStart,long moduleEnd) {
+  int interval=discoveryIntervalSeconds;
+  if(interval!=appliedDiscoveryIntervalSeconds){
+   appliedDiscoveryIntervalSeconds=interval;
+   nextDiscovery=DateTime.MinValue;
+  }
   if(discovery!=null && discovery.IsCompleted){
    if(discovery.IsFaulted){
     Debug.WriteLine(discovery.Exception);
@@ -603,7 +621,7 @@ class Overlay : Form {
    }
    discovery=null;
    if(discoveryProcess==processId && discoverySelection==selection)
-    nextDiscovery=DateTime.UtcNow.AddSeconds(15);
+    nextDiscovery=DateTime.UtcNow.AddSeconds(interval);
   }
   if(discovery!=null || statSearch!=null || DateTime.UtcNow<nextDiscovery) return;
 
@@ -883,6 +901,25 @@ class Overlay : Form {
    throw new FormatException("Expected: minX minY maxX maxY or left top width height minX minY maxX maxY [referenceWidth referenceHeight].");
   return values;
  }
+ ToolStripMenuItem CreateScanIntervalMenu() {
+  var menu=new ToolStripMenuItem("新单位扫描间隔");
+  foreach(int seconds in new[]{5,10,15}) {
+   int value=seconds;
+   var item=new ToolStripMenuItem(value+" 秒"){Checked=discoveryIntervalSeconds==value};
+   item.Click+=delegate {
+    try { File.WriteAllText(discoverySettings,value.ToString()); }
+    catch(Exception error) {
+     if(!(error is IOException) && !(error is UnauthorizedAccessException)) throw;
+     MessageBox.Show("无法保存扫描间隔："+error.Message,"War3 Friendly Overlay");
+     return;
+    }
+    discoveryIntervalSeconds=value;
+    foreach(ToolStripMenuItem option in menu.DropDownItems) option.Checked=option==item;
+   };
+   menu.DropDownItems.Add(item);
+  }
+  return menu;
+ }
  [STAThread]
  static void Main(string[] args) {
   string directory=AppDomain.CurrentDomain.BaseDirectory;
@@ -924,6 +961,7 @@ class Overlay : Form {
       }
      };
      tray.ContextMenuStrip.Items.Add(borderless);
+     tray.ContextMenuStrip.Items.Add(overlay.CreateScanIntervalMenu());
      tray.ContextMenuStrip.Items.Add("Exit",null,delegate {overlay.Close();});
      tray.Visible=true;
 
