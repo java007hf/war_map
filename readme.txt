@@ -27,3 +27,7 @@ War3 小地图标记说明
 提取工具：tools/extract_hero_icons.py。依赖：pip install mpyq Pillow dclimplode。
 用法：python tools/extract_hero_icons.py "地图.w3x" "魔兽安装目录"
 工具支持当前地图的 SLK/单位文本结构；其他地图格式需要另行适配。
+
+实时诊断：设置环境变量 WAR3_OVERLAY_DIAGNOSTICS=1 后启动浮窗，可记录后台扫描状态、错误和守卫阵营。
+日志位于程序目录的 War3FriendlyOverlay-live.txt，约每 2 秒记录一次，超过 1 MiB 后覆盖；默认不启用。
+内存扫描支持完整的 32 位地址范围，避免跨过 2GB 地址边界时整轮扫描失败。

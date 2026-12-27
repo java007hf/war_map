@@ -65,6 +65,11 @@ class Overlay : Form {
  long discoverySelection;
  readonly System.Collections.Generic.List<Tuple<string,float,float,string,uint,HeroStats>> lastMarkers = new System.Collections.Generic.List<Tuple<string,float,float,string,uint,HeroStats>>();
  DateTime lastMarkerUpdate;
+ readonly bool liveDiagnostics=Environment.GetEnvironmentVariable("WAR3_OVERLAY_DIAGNOSTICS")=="1";
+ readonly System.Collections.Generic.List<string> wardDiagnostics=new System.Collections.Generic.List<string>();
+ DateTime nextLiveDiagnostic;
+ string lastScanError="",lastDiscoveryError="";
+ volatile string displayDiagnostic="UI not updated";
  public Overlay(int[] layout) {
   this.layout=layout;
   try {
@@ -91,6 +96,8 @@ class Overlay : Form {
    var previousBounds=mapBounds;
    mapBounds=UpdateGameWindow();
    var current=displayedMarkers;
+   if(liveDiagnostics) displayDiagnostic=String.Format("map={0} visible={1} wards={2}",mapBounds,Visible,
+    String.Join(";",current.Where(m=>IsObserverWard(m.Item1)).Select(m=>String.Format("{0}:{1}@{2:F0},{3:F0}",m.Item1,m.Item4,m.Item2,m.Item3)).ToArray()));
    bool showBlink=(blinkClock.ElapsedMilliseconds/BlinkHalfPeriodMs)%2==0;
    bool blinkChanged=showBlink!=blinkVisible;
    blinkVisible=showBlink;
@@ -109,6 +116,7 @@ class Overlay : Form {
      clock.Restart();
      RefreshMarkers(false);
      if(!SameVisualMarkers()) displayedMarkers=markers.ToArray();
+     WriteLiveDiagnostic();
     } while(!stop.WaitOne(Math.Max(25,100-(int)clock.ElapsedMilliseconds)));
    });
    sampler.IsBackground=true;
@@ -136,6 +144,19 @@ class Overlay : Form {
       IsLowHealthEnemy(a)!=IsLowHealthEnemy(b)) return false;
   }
   return true;
+ }
+ void WriteLiveDiagnostic() {
+  if(!liveDiagnostics || DateTime.UtcNow<nextLiveDiagnostic) return;
+  nextLiveDiagnostic=DateTime.UtcNow.AddSeconds(2);
+  string text=String.Format("{0:O} process={1} selection=0x{2:X} discovery={3} stats={4} next={5:O} markers={6} tracked={7} {8}\nwards={9}\nscanError={10} discoveryError={11}\n",
+   DateTime.UtcNow,trackedProcess,trackedSelection,discovery==null ? "idle" : discovery.Status.ToString(),
+   statSearch==null ? "idle" : statSearch.Status.ToString(),nextDiscovery,markers.Count,trackedUnits.Count,displayDiagnostic,
+   String.Join(";",wardDiagnostics.ToArray()),lastScanError,lastDiscoveryError);
+  try {
+   string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"War3FriendlyOverlay-live.txt");
+   if(File.Exists(path) && new FileInfo(path).Length>1048576) File.WriteAllText(path,text);
+   else File.AppendAllText(path,text);
+  } catch(IOException) { } catch(UnauthorizedAccessException) { }
  }
  static bool IsLowHealthEnemy(Tuple<string,float,float,string,uint,HeroStats> marker) {
   var stats=marker.Item6;
@@ -384,6 +405,7 @@ class Overlay : Form {
  }
  void RefreshMarkers(bool check) {
   markers.Clear();
+  if(liveDiagnostics) wardDiagnostics.Clear();
   bool gameFound=false;
   foreach(var game in Process.GetProcessesByName("War3").Concat(Process.GetProcessesByName("16_war3"))) using(game) {
    gameFound=true;
@@ -405,7 +427,7 @@ class Overlay : Form {
    if(handle==IntPtr.Zero){if(check)throw new System.ComponentModel.Win32Exception();continue;}
    h=handle;
    try { Scan(game, check); }
-   catch { if(check)throw; markers.Clear(); }
+   catch(Exception error) { if(check)throw; lastScanError=error.ToString(); markers.Clear(); }
    finally { CloseHandle(handle); }
    break;
   }
@@ -495,6 +517,7 @@ class Overlay : Form {
   }
   if(ward){
    uint flags=U((long)unit+UnitFlagsOffset);
+   if(liveDiagnostics) wardDiagnostics.Add(String.Format("0x{0:X}:{1}:{2}:flags=0x{3:X8}",unit,unitCode,relation,flags));
    if(recordObjects) objectReport.Add(String.Format("Ward candidate {0} slot={1} flags=0x{2:X8} address=0x{3:X8}",unitCode,owner,flags,unit));
    if(owner>=12 || (flags&(WardActiveFlag|UnitDeadFlag))!=WardActiveFlag) return false;
   } else if(courier){
@@ -529,9 +552,13 @@ class Overlay : Form {
  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
  [ThreadStatic] static IntPtr h;
  [DllImport("kernel32.dll",SetLastError=true)] static extern bool ReadProcessMemory(IntPtr p,IntPtr a,byte[] b,UIntPtr n,out UIntPtr got);
+ static IntPtr RemoteAddress(long address) {
+  if(address<0 || address>uint.MaxValue) throw new ArgumentOutOfRangeException("address");
+  return new IntPtr(unchecked((int)address));
+ }
  static byte[] Read(long a,int n) {
   byte[] b=new byte[n]; UIntPtr got;
-  if(!ReadProcessMemory(h,new IntPtr(a),b,(UIntPtr)n,out got)||got.ToUInt64()!=(ulong)n) throw new Exception("Read failed at "+a.ToString("X")+" error "+Marshal.GetLastWin32Error());
+  if(!ReadProcessMemory(h,RemoteAddress(a),b,(UIntPtr)n,out got)||got.ToUInt64()!=(ulong)n) throw new Exception("Read failed at "+a.ToString("X")+" error "+Marshal.GetLastWin32Error());
   return b;
  }
  static uint U(long a) {return BitConverter.ToUInt32(Read(a,4),0);}
@@ -569,9 +596,9 @@ class Overlay : Form {
   var workSlice=throttle ? Stopwatch.StartNew() : null;
   var buffer=new byte[65536];
   var regionSize=(UIntPtr)Marshal.SizeOf(typeof(MemoryRegion));
-  for(long address=0x10000;address<int.MaxValue;){
+  for(long address=0x10000;address<0x100000000L;){
    MemoryRegion region;
-   if(VirtualQueryEx(h,new IntPtr(address),out region,regionSize)==UIntPtr.Zero) break;
+   if(VirtualQueryEx(h,RemoteAddress(address),out region,regionSize)==UIntPtr.Zero) break;
    long end=(long)region.Base+region.Size;
    if(end<=address) break;
    address=end;
@@ -581,7 +608,7 @@ class Overlay : Form {
     YieldBetweenScanChunks(workSlice);
     int size=(int)Math.Min(buffer.Length,end-chunk);
     UIntPtr got;
-    if(!ReadProcessMemory(h,new IntPtr(chunk),buffer,(UIntPtr)size,out got)) continue;
+    if(!ReadProcessMemory(h,RemoteAddress(chunk),buffer,(UIntPtr)size,out got)) continue;
     int read=(int)got.ToUInt32();
     for(int offset=0;offset+4<=read;offset+=4){
      uint value=BitConverter.ToUInt32(buffer,offset);
@@ -610,6 +637,7 @@ class Overlay : Form {
   }
   if(discovery!=null && discovery.IsCompleted){
    if(discovery.IsFaulted){
+    lastDiscoveryError=discovery.Exception.ToString();
     Debug.WriteLine(discovery.Exception);
    } else if(discoveryProcess==processId && discoverySelection==selection){
     foreach(uint unit in discovery.Result){
@@ -691,9 +719,9 @@ class Overlay : Form {
    var workSlice=throttle ? Stopwatch.StartNew() : null;
    var buffer=new byte[65536];
    var regionSize=(UIntPtr)Marshal.SizeOf(typeof(MemoryRegion));
-   for(long address=0x10000;address<int.MaxValue;){
+   for(long address=0x10000;address<0x100000000L;){
     MemoryRegion region;
-    if(VirtualQueryEx(process,new IntPtr(address),out region,regionSize)==UIntPtr.Zero) break;
+    if(VirtualQueryEx(process,RemoteAddress(address),out region,regionSize)==UIntPtr.Zero) break;
     long end=(long)region.Base+region.Size;
     if(end<=address) break;
     address=end;
@@ -704,7 +732,7 @@ class Overlay : Form {
     for(long start=region.Base;start<end;start+=buffer.Length-recordSize){
      YieldBetweenScanChunks(workSlice);
      UIntPtr got;
-     if(!ReadProcessMemory(process,new IntPtr(start),buffer,(UIntPtr)Math.Min(buffer.Length,end-start),out got)) continue;
+     if(!ReadProcessMemory(process,RemoteAddress(start),buffer,(UIntPtr)Math.Min(buffer.Length,end-start),out got)) continue;
      int size=(int)got.ToUInt32();
      for(int i=0;i+recordSize<=size;i+=4){
       uint first=BitConverter.ToUInt32(buffer,i);
