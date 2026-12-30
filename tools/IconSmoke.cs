@@ -12,7 +12,8 @@ class IconSmoke {
    Set(o,"displayedMarkers",list);
    using(var b=new Bitmap(302,102)){
     o.DrawToBitmap(b,new Rectangle(0,0,302,102));
-    if(b.GetPixel(22,42).R!=255 || b.GetPixel(22,42).G!=0)throw new Exception("Icon border missing");
+    if(b.GetPixel(30,38).ToArgb()!=Color.Red.ToArgb() || b.GetPixel(30,58).ToArgb()!=Color.Red.ToArgb())
+     throw new Exception("Icon border is not centered at the calibrated map position");
     if(b.GetPixel(180,50).ToArgb()!=Color.Magenta.ToArgb())throw new Exception("Dead hero rendered");
     if(b.GetPixel(230,50).ToArgb()!=Color.Magenta.ToArgb())throw new Exception("Friendly marker rendered");
     b.Save("hero-icons-preview.png");

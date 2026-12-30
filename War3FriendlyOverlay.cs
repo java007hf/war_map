@@ -318,6 +318,8 @@ class Overlay : Form {
  Font mapLabelFont;
  int mapLabelFontSize;
  const int MaxMapMarkerSize=64;
+ // The native hero circles use a slightly shorter vertical span than the terrain frame.
+ const float HeroMinimapHeightScale=0.966f;
  static int GetMapMarkerSize(Size minimap){
   const double markerFraction=0.05;
   int size=(int)Math.Round(Math.Min(minimap.Width,minimap.Height)*markerFraction);
@@ -366,12 +368,15 @@ class Overlay : Form {
    if(friendly){
     DrawMapDot(e.Graphics,Brushes.Lime,x,y,markerSize*3f/8f);
    } else if(marker.Item4=="Enemy" && (blinkVisible || !IsLowHealthEnemy(marker))){
+    float heroY=map.Top+(y-map.Top)*HeroMinimapHeightScale;
     Bitmap icon;
     if(heroIcons.TryGetValue(marker.Item1,out icon)) {
-     var bounds=new Rectangle((int)Math.Round(x-markerSize/2.0),(int)Math.Round(y-markerSize/2.0),markerSize,markerSize);
+     int portraitSize=Math.Min(MaxMapMarkerSize,(int)Math.Ceiling(markerSize*1.2));
+     var bounds=new Rectangle((int)Math.Round(x-portraitSize/2.0),
+      (int)Math.Round(heroY-portraitSize/2.0),portraitSize,portraitSize);
      e.Graphics.DrawImage(icon,bounds);
      e.Graphics.DrawRectangle(Pens.Red,bounds);
-    } else DrawMapLabel(e.Graphics,marker.Item5.ToString(),x,y,Color.Red,markerSize);
+    } else DrawMapLabel(e.Graphics,marker.Item5.ToString(),x,heroY,Color.Red,markerSize);
    }
   }
  }
