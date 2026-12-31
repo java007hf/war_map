@@ -452,7 +452,10 @@ class Overlay : Form {
   }
  }
  const int GroundRuneSignatureRva=0x95651C;
+ const int RuneStateOffset=0x0C;
+ const int RunePositionOffset=0x14;
  const int RuneCodeOffset=0x1C;
+ const uint RuneHiddenFlag=0x01;
  uint groundRuneSignature;
  const int HeroAttributesOffset = 0x1F0;
  const int PositionOffset = 0x284;
@@ -486,9 +489,10 @@ class Overlay : Form {
   return code>=0x49303542u && code<=0x49303548u;
  }
  bool AddGroundRune(uint item){
-  uint code=U((long)item+RuneCodeOffset);
-  if(!IsRuneCode(code)) return false;
-  uint position=U((long)item+0x14);
+  byte[] fields=Read((long)item+RuneStateOffset,RuneCodeOffset-RuneStateOffset+4);
+  uint code=BitConverter.ToUInt32(fields,RuneCodeOffset-RuneStateOffset);
+  if(!IsRuneCode(code) || (BitConverter.ToUInt32(fields,0)&RuneHiddenFlag)!=0) return false;
+  uint position=BitConverter.ToUInt32(fields,RunePositionOffset-RuneStateOffset);
   if(position<0x10000) return false;
   byte[] coordinates=Read((long)position+0x88,8);
   float x=BitConverter.ToSingle(coordinates,0),y=BitConverter.ToSingle(coordinates,4);
